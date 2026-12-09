@@ -137,6 +137,7 @@ try {
     }
   }
 
+  const settledCount = calls.length;
   fs.writeFileSync(path.join(configDir, 'opencode.json'), '{ invalid json', 'utf8');
   const unreadableStatus = run(['status'], env);
   if (!unreadableStatus.stdout.includes('opencode: config unreadable')) {
@@ -147,7 +148,7 @@ try {
     throw new Error('update hid malformed plugin config: ' + unreadableUpdate.stdout);
   }
   calls = fs.readFileSync(logFile, 'utf8').trim().split(/\r?\n/);
-  if (calls.length !== callCount + 1) throw new Error('update invoked OpenCode with unreadable configuration');
+  if (calls.length !== settledCount) throw new Error('update invoked OpenCode with unreadable configuration');
 
   console.log('ALL OpenCode CLI lifecycle checks passed.');
 } finally {

@@ -14,23 +14,23 @@ const CONFIG_FILES = [
 ];
 
 function configRoot(opts) {
-  opts = opts || {};
-  if (opts.configDir) return path.resolve(opts.configDir);
-  const env = opts.env || process.env;
+  const o = opts || {};
+  if (o.configDir) return path.resolve(o.configDir);
+  const env = o.env || process.env;
   if (env.OPENCODE_CONFIG_DIR) return path.resolve(env.OPENCODE_CONFIG_DIR);
   if (env.XDG_CONFIG_HOME && path.isAbsolute(env.XDG_CONFIG_HOME)) {
     return path.join(env.XDG_CONFIG_HOME, 'opencode');
   }
-  return path.join(opts.home || os.homedir(), '.config', 'opencode');
+  return path.join(o.home || os.homedir(), '.config', 'opencode');
 }
 
 function skillsTarget(opts) {
-  opts = opts || {};
-  const candidates = [opts.dest, opts.destination, opts.target, opts.targetDir, opts.destDir];
+  const o = opts || {};
+  const candidates = [o.dest, o.destination, o.target, o.targetDir, o.destDir];
   for (const candidate of candidates) {
     if (candidate) return candidate;
   }
-  return path.join(configRoot(opts), 'skills');
+  return path.join(configRoot(o), 'skills');
 }
 
 function stripJsoncComments(source) {
@@ -108,7 +108,12 @@ function readPluginConfig(opts) {
     let entries = [];
     if (config && Array.isArray(config.plugins)) entries = config.plugins;
     else if (config && Array.isArray(config.plugin)) entries = config.plugin;
-    const TARGET_RE = /^@agirahman\/righthand(?:@[^/]+)?$/;
+    // Config-derived targets reach the OpenCode CLI through a shell spawn, so
+    // the version slot is an allowlist of npm dist-tag/semver characters:
+    // no shell metacharacters, no whitespace. (?![\s\S]) asserts the
+    // absolute end of the string; a bare $ would still match before a final
+    // newline or CRLF.
+    const TARGET_RE = /^@agirahman\/righthand(?:@[0-9A-Za-z._+-]+)?(?![\s\S])/;
     const packageTarget = entries.map((entry) => {
       if (typeof entry === 'string') return TARGET_RE.test(entry) ? entry : null;
       if (entry && typeof entry.package === 'string' && TARGET_RE.test(entry.package)) return entry.package;
@@ -132,10 +137,19 @@ function currentStatus(ctx) {
 
 function statusInfo(ctx) {
   const status = currentStatus(ctx);
-  return {
-    mark: status.error ? '\u2717' : (status.configured ? '\u2713' : '-'),
-    text: status.error ? 'config unreadable' : (status.configured ? 'plugin configured' : 'not set up'),
-  };
+  let mark;
+  let text;
+  if (status.error) {
+    mark = '\u2717';
+    text = 'config unreadable';
+  } else if (status.configured) {
+    mark = '\u2713';
+    text = 'plugin configured';
+  } else {
+    mark = '-';
+    text = 'not set up';
+  }
+  return { mark, text };
 }
 
 function doctorSetupLines(ctx) {
@@ -155,7 +169,7 @@ function doctorSetupLines(ctx) {
 function updatePlan(ctx) {
   const status = currentStatus(ctx);
   if (status.error) {
-    return { skip: 'plugin config unreadable: ' + status.configPath + ' (' + status.error + ')' };
+    return { skip: `plugin config unreadable: ${status.configPath} (${status.error})` };
   }
   if (!status.configured) {
     return { skip: 'plugin not configured. Run: righthand setup opencode' };
