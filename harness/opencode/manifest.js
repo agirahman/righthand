@@ -110,9 +110,8 @@ function readPluginConfig(opts) {
     else if (config && Array.isArray(config.plugin)) entries = config.plugin;
     // Config-derived targets reach the OpenCode CLI through a shell spawn, so
     // the version slot is an allowlist of npm dist-tag/semver characters:
-    // no shell metacharacters, no whitespace. (?![\s\S]) asserts the
-    // absolute end of the string; a bare $ would still match before a final
-    // newline or CRLF.
+    // no shell metacharacters, no whitespace. (?![\s\S]) requires the
+    // absolute end of the string, so a valid prefix cannot hide trailing text.
     const TARGET_RE = /^@agirahman\/righthand(?:@[0-9A-Za-z._+-]+)?(?![\s\S])/;
     const packageTarget = entries.map((entry) => {
       if (typeof entry === 'string') return TARGET_RE.test(entry) ? entry : null;
