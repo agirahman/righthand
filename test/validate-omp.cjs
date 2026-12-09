@@ -93,6 +93,7 @@ try {
   if (process.platform === 'win32') {
     fs.writeFileSync(path.join(fakeBin, 'omp.cmd'),
       '@echo off\r\n' +
+      'if defined RH_OMP_FAIL_INSTALL exit /b 1\r\n' +
       '>>"%RH_OMP_LOG%" echo %*\r\n' +
       'if "%~1"=="plugin" if "%~2"=="list" (\r\n' +
       '  if exist "%RH_OMP_LIST_FIXTURE%" (type "%RH_OMP_LIST_FIXTURE%") else (echo {"npm":[],"marketplace":[]})\r\n' +
@@ -102,6 +103,7 @@ try {
     const executable = path.join(fakeBin, 'omp');
     fs.writeFileSync(executable, [
       '#!/bin/sh',
+      '[ -n "$RH_OMP_FAIL_INSTALL" ] && exit 1',
       'printf \'%s\\n\' "$*" >> "$RH_OMP_LOG"',
       'if [ "$1" = "plugin" ] && [ "$2" = "list" ]; then',
       '  if [ -n "$RH_OMP_LIST_FIXTURE" ] && [ -f "$RH_OMP_LIST_FIXTURE" ]; then',
@@ -116,7 +118,7 @@ try {
     fs.chmodSync(executable, 0o755);
   }
   const separator = process.platform === 'win32' ? ';' : ':';
-  const runCli = (args) => spawnSync(process.execPath, [path.join(cliDir, 'bin', 'righthand.js'), ...args], {
+  const runCli = (args, extraEnv) => spawnSync(process.execPath, [path.join(cliDir, 'bin', 'righthand.js'), ...args], {
     cwd: projectDir,
     env: {
       ...process.env,
@@ -125,6 +127,7 @@ try {
       PATH: fakeBin + separator + (process.env.PATH || ''),
       RH_OMP_LOG: ompLog,
       RH_OMP_LIST_FIXTURE: listFixture,
+      ...(extraEnv || {}),
     },
     encoding: 'utf8',
   });
@@ -134,10 +137,18 @@ try {
   const logged = (needle) => invocations().some((line) => line.includes(needle));
 
   // A stale copy-based install from an older release must be retired when the
-  // native setup runs, so OMP never loads the same extension twice.
+  // native setup runs, so OMP never loads the same extension twice — but only
+  // after the native install succeeds, so a failing CLI cannot strand it.
   const staleDir = path.join(userHome, '.omp', 'agent', 'extensions');
   fs.mkdirSync(staleDir, { recursive: true });
   fs.writeFileSync(path.join(staleDir, 'righthand.ts'), '// stale copy-era extension\n');
+
+  const failedSetup = runCli(['setup', 'omp'], { RH_OMP_FAIL_INSTALL: '1' });
+  check('setup omp with a failing native installer reports the failure',
+    failedSetup.stdout.includes('\u2717 install failed (exit 1)') && !failedSetup.stdout.includes('installed via omp'));
+  check('a failed install leaves the stale extension intact with no retirement backup',
+    fs.existsSync(path.join(staleDir, 'righthand.ts')) === true &&
+    fs.readdirSync(staleDir).every((f) => !f.includes('.bak-')));
 
   const setup = runCli(['setup', 'omp']);
   check('setup omp exits 0 and reports the native install',
