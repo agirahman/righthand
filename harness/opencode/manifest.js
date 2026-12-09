@@ -101,9 +101,19 @@ function readPluginConfig(opts) {
   try {
     const source = fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, '');
     const config = JSON.parse(removeTrailingCommas(stripJsoncComments(source)));
-    const plugins = config && Array.isArray(config.plugin) ? config.plugin : [];
-    const packageTarget = plugins.find((entry) => typeof entry === 'string' &&
-      /^@agirahman\/righthand(?:@[^/]+)?$/.test(entry)) || null;
+    // OpenCode v1 records plugin entries under `plugin` (string array); the
+    // v2 schema renames the key to `plugins` and lets entries be objects
+    // ({ package, options }). Read whichever key the config declares and
+    // accept both entry shapes so detection survives a host upgrade.
+    let entries = [];
+    if (config && Array.isArray(config.plugins)) entries = config.plugins;
+    else if (config && Array.isArray(config.plugin)) entries = config.plugin;
+    const TARGET_RE = /^@agirahman\/righthand(?:@[^/]+)?$/;
+    const packageTarget = entries.map((entry) => {
+      if (typeof entry === 'string') return TARGET_RE.test(entry) ? entry : null;
+      if (entry && typeof entry.package === 'string' && TARGET_RE.test(entry.package)) return entry.package;
+      return null;
+    }).find((target) => target !== null) || null;
     return { configured: packageTarget !== null, packageTarget, configPath, error: null };
   } catch (error) {
     return { configured: false, configPath, error: error.message };
@@ -142,6 +152,19 @@ function doctorSetupLines(ctx) {
   return { lines, anySetup: status.configured };
 }
 
+function updatePlan(ctx) {
+  const status = currentStatus(ctx);
+  if (status.error) {
+    return { skip: 'plugin config unreadable: ' + status.configPath + ' (' + status.error + ')' };
+  }
+  if (!status.configured) {
+    return { skip: 'plugin not configured. Run: righthand setup opencode' };
+  }
+  // Update the target actually recorded in OpenCode config, not the install
+  // spec: the host may pin a version (`@agirahman/righthand@1.4.2`).
+  return { argv: ['plugin', 'update', status.packageTarget || PACKAGE_SPEC] };
+}
+
 module.exports = {
   key: 'opencode',
   type: 'plugin',
@@ -155,6 +178,7 @@ module.exports = {
   dispatchable: true,
   buildLaunch: opencodeLaunch.buildLaunch,
   skillsTarget: skillsTarget,
+  updatePlan: updatePlan,
   statusInfo: statusInfo,
   doctorSetupLines: doctorSetupLines,
   readPluginConfig: readPluginConfig,

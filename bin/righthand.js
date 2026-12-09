@@ -246,7 +246,7 @@ Persona Commands:
 Setup Commands:
   init                     Initialize .righthand/ in current project
   setup <harness|all>      Install RightHand into a harness
-  update [harness]         Re-sync harness files (omp/opencode) after npm update
+  update [harness]         Re-sync copy files; run the native update command for the named harness
   doctor                   Check harness availability and setup health
 
 Dispatch Commands:
@@ -652,6 +652,7 @@ function cmdSetup(target, opts) {
     console.log(`\n[${h.label}]`);
 
     if (h.type === 'spawn' || h.type === 'plugin') {
+      retireLegacyFiles(h, dryRun);
       const args = h.args;
       if (!isInPath(h.bin)) {
         console.log(`  ✗ "${h.bin}" not found in PATH — install ${h.label} first`);
@@ -705,10 +706,37 @@ function cmdSetup(target, opts) {
   }
 }
 
+// Native update for one harness. The manifest's updatePlan hook (when it
+// exists) owns the update argv and the setup gate that precedes it; a
+// manifest without the hook falls back to re-running its install argv, which
+// the harness package manager treats as an update. Skills stay re-synced in
+// both cases so portable skills never drift behind the native package.
+function runNativeUpdate(key, dryRun) {
+  const h = HARNESSES[key];
+  const m = getHarnessManifest(key);
+  const plan = m && typeof m.updatePlan === 'function' ? m.updatePlan(harnessContext()) : null;
+  const argv = plan ? plan.argv : h.args;
+  console.log(plan ? `\n[${h.label}]` : `\n[${h.label}] — updating via package manager`);
+  if (plan && plan.skip) {
+    console.log('  ' + plan.skip);
+    return;
+  }
+  if (!isInPath(h.bin)) {
+    console.log(`  ✗ "${h.bin}" not found in PATH`);
+    return;
+  }
+  if (dryRun) {
+    console.log(`  → (dry run) ${h.bin} ${argv.join(' ')}`);
+  } else {
+    const r = spawnSync(h.bin, argv, { shell: true, stdio: 'inherit' });
+    console.log(r.status === 0 ? '  ✓ updated' : `  ✗ update failed (exit ${r.status})`);
+  }
+  runHarnessSkillsAndProfileCleanup(key, dryRun);
+}
+
 function cmdUpdate(target, opts) {
   opts = opts || {};
   const dryRun = !!opts.dryRun;
-  const cwd = process.cwd();
 
   // Determine copy harness candidates
   const allCopy = Object.keys(HARNESSES).filter(k => HARNESSES[k].type === 'copy');
@@ -716,22 +744,23 @@ function cmdUpdate(target, opts) {
     ? [resolveHarness(target)].filter(k => k && HARNESSES[k]?.type === 'copy')
     : allCopy;
 
-  const pluginTargets = target
-    ? [resolveHarness(target)].filter(k => k && HARNESSES[k]?.type === 'plugin')
-    : [];
-
-  // spawn targets
-  const spawnTargets = target
-    ? [resolveHarness(target)].filter(k => k && HARNESSES[k]?.type === 'spawn')
+  // Native targets (spawn and plugin types) route update through the
+  // harness's own CLI. Each manifest's updatePlan hook owns the update
+  // argv and the setup gate that precedes it. Native updates run only for
+  // an explicit harness target; a bare `righthand update` keeps its
+  // historical copy re-sync scope so it never mutates package installs
+  // the user did not name.
+  const nativeTargets = target
+    ? [resolveHarness(target)].filter(k => k && HARNESSES[k]?.type !== 'copy')
     : [];
 
   // Check if any copy harness has existing destination files
   const existingCopy = copyCandidates.filter(key => {
     const h = HARNESSES[key];
-    return h.files.some(({ dest }) => fs.existsSync(resolveDestPath(h, dest)));
+    return (h.files || []).some(({ dest }) => fs.existsSync(resolveDestPath(h, dest)));
   });
 
-  if (copyCandidates.length > 0 && existingCopy.length === 0 && spawnTargets.length === 0 && pluginTargets.length === 0) {
+  if (copyCandidates.length > 0 && existingCopy.length === 0 && nativeTargets.length === 0) {
     console.log('No harness files found. Run: righthand setup <harness>');
     return;
   }
@@ -775,63 +804,15 @@ function cmdUpdate(target, opts) {
     }
   }
 
-  for (const key of pluginTargets) {
-    const h = HARNESSES[key];
-    const m = getHarnessManifest(key);
-    const status = m && typeof m.readPluginConfig === 'function' ? m.readPluginConfig() : { configured: false };
-    console.log(`\n[${h.label}] - updating plugin package`);
-    if (status.error) {
-      console.log('  plugin config unreadable: ' + status.configPath + ' (' + status.error + ')');
-      continue;
-    }
-    if (!status.configured) {
-      console.log('  plugin not configured. Run: righthand setup ' + key);
-      continue;
-    }
-    if (!isInPath(h.bin)) {
-      console.log(`  ✗ "${h.bin}" not found in PATH`);
-      continue;
-    }
-    const packageTarget = status.packageTarget || h.packageSpec;
-    const args = ['plugin', 'update', packageTarget];
-    if (dryRun) {
-      console.log(`  → (dry run) ${h.bin} ${args.join(' ')}`);
-    } else {
-      const result = spawnSync(h.bin, args, { shell: true, stdio: 'inherit' });
-      console.log(result.status === 0 ? '  ✓ updated' : `  ✗ update failed (exit ${result.status})`);
-    }
-    runHarnessSkillsAndProfileCleanup(key, dryRun);
+  for (const key of nativeTargets) {
+    runNativeUpdate(key, dryRun);
   }
 
-  // Spawn harnesses auto-update via package manager
-  if (spawnTargets.length > 0) {
-    for (const key of spawnTargets) {
-      const h = HARNESSES[key];
-      console.log(`\n[${h.label}] — updating via package manager`);
-      if (!isInPath(h.bin)) {
-        console.log(`  ✗ "${h.bin}" not found in PATH`);
-        continue;
-      }
-      if (!dryRun) {
-        const r = spawnSync(h.bin, h.args, { shell: true, stdio: 'inherit' });
-        if (r.status === 0) {
-          console.log(`  ✓ updated`);
-        } else {
-          console.log(`  ✗ update failed (exit ${r.status})`);
-        }
-      } else {
-        console.log(`  → (dry run) ${h.bin} ${h.args.join(' ')}`);
-      }
-      runHarnessSkillsAndProfileCleanup(key, dryRun);
-    }
-  }
-
-  if (existingCopy.length === 0 && spawnTargets.length === 0 && pluginTargets.length === 0) {
-    // maybe target copy with no existing files
+  if (existingCopy.length === 0 && nativeTargets.length === 0) {
     if (copyCandidates.length > 0) {
       console.log('No harness files found. Run: righthand setup <harness>');
     } else {
-      console.log('Nothing to update. For Pi/CommandCode, use their own package manager.');
+      console.log('No copy harness files to re-sync. Native updates run per harness: righthand update <harness>.');
     }
   }
 }
