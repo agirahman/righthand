@@ -18,7 +18,6 @@ const registry = require('../harness/registry');
 const dc = require('./doctor-checks');
 const HARNESSES = harness.HARNESSES;
 const resolveHarness = harness.resolveHarness;
-const resolveDestBase = harness.resolveDestBase;
 const resolveDestPath = harness.resolveDestPath;
 const isInPath = harness.isInPath;
 const skillsDir = harness.skillsDir;
@@ -246,7 +245,7 @@ Persona Commands:
 Setup Commands:
   init                     Initialize .righthand/ in current project
   setup <harness|all>      Install RightHand into a harness
-  update [harness]         Re-sync copy files; run the native update command for the named harness
+  update <harness|all>    Re-sync copy files; run the native update command for the named harness, or every native harness with all
   doctor                   Check harness availability and setup health
 
 Dispatch Commands:
@@ -385,7 +384,7 @@ function cmdConfig(personaArg) {
     try {
       const pc = require('./persona-config');
       return pc.orchestratorModel();
-    } catch (e) {
+    } catch {
       return null;
     }
   })();
@@ -445,7 +444,7 @@ function cmdLaunch(personaName, opts) {
   let targetCwd = process.cwd();
   if (opts.cwd) {
     let st = null;
-    try { st = fs.statSync(opts.cwd); } catch (e) { st = null; }
+    try { st = fs.statSync(opts.cwd); } catch { st = null; }
     if (!st || !st.isDirectory()) {
       console.error(`Error: --cwd does not exist or is not a directory: ${opts.cwd}`);
       process.exit(1);
@@ -475,7 +474,7 @@ function cmdLaunch(personaName, opts) {
   const om = (function () {
     try {
       return require('./persona-config').orchestratorModel();
-    } catch (e) {
+    } catch {
       return null;
     }
   })();
@@ -562,7 +561,7 @@ function parseFindingsBlock(text) {
     else if (seg[i] === '}') {
       depth--;
       if (depth === 0) {
-        try { return JSON.parse(seg.slice(0, i + 1)); } catch (e) { break; }
+        try { return JSON.parse(seg.slice(0, i + 1)); } catch { break; }
       }
     }
   }
@@ -606,7 +605,7 @@ function cmdCouncil(opts) {
           let child;
           try {
             child = spawn(e.spec.bin, e.spec.args || [], { cwd: process.cwd(), env: Object.assign({}, process.env, e.env), stdio: ['ignore', 'pipe', 'pipe'] });
-          } catch (err) {
+          } catch {
             resolve({ regressions: [], contractViolations: [] });
             return;
           }
@@ -652,7 +651,6 @@ function cmdSetup(target, opts) {
     console.log(`\n[${h.label}]`);
 
     if (h.type === 'spawn' || h.type === 'plugin') {
-      retireLegacyFiles(h, dryRun);
       const args = h.args;
       if (!isInPath(h.bin)) {
         console.log(`  ✗ "${h.bin}" not found in PATH — install ${h.label} first`);
@@ -660,11 +658,16 @@ function cmdSetup(target, opts) {
       }
       if (dryRun) {
         console.log(`  → (dry run) ${h.bin} ${args.join(' ')}`);
+        retireLegacyFiles(h, dryRun);
       } else {
         console.log(`  → running: ${h.bin} ${args.join(' ')}`);
         const r = spawnSync(h.bin, args, { shell: true, stdio: 'inherit' });
         if (r.status === 0) {
           console.log(`  ✓ installed via ${h.bin}`);
+          // Retire stale copy-era files only after the native install
+          // succeeded, so a missing or failing harness CLI never strands
+          // the old extension behind a .bak- backup.
+          retireLegacyFiles(h, dryRun);
         } else {
           console.log(`  ✗ install failed (exit ${r.status})`);
         }
@@ -738,21 +741,21 @@ function cmdUpdate(target, opts) {
   opts = opts || {};
   const dryRun = !!opts.dryRun;
 
-  // Determine copy harness candidates
-  const allCopy = Object.keys(HARNESSES).filter(k => HARNESSES[k].type === 'copy');
-  const copyCandidates = target
-    ? [resolveHarness(target)].filter(k => k && HARNESSES[k]?.type === 'copy')
-    : allCopy;
-
-  // Native targets (spawn and plugin types) route update through the
-  // harness's own CLI. Each manifest's updatePlan hook owns the update
-  // argv and the setup gate that precedes it. Native updates run only for
-  // an explicit harness target; a bare `righthand update` keeps its
-  // historical copy re-sync scope so it never mutates package installs
-  // the user did not name.
-  const nativeTargets = target
-    ? [resolveHarness(target)].filter(k => k && HARNESSES[k]?.type !== 'copy')
-    : [];
+  // Target resolution mirrors setup: `all` means every harness, an explicit
+  // harness means that one. A bare `righthand update` keeps its historical
+  // copy re-sync scope only: no native package updates without a named
+  // target, so it never mutates installs the user did not ask for.
+  const targetKeys = target && target !== 'all'
+    ? [resolveHarness(target)].filter(Boolean)
+    : null;
+  const copyCandidates = targetKeys === null
+    ? Object.keys(HARNESSES).filter(k => HARNESSES[k]?.type === 'copy')
+    : targetKeys.filter(k => HARNESSES[k]?.type === 'copy');
+  const nativeTargets = target === 'all'
+    ? Object.keys(HARNESSES).filter(k => HARNESSES[k]?.type === 'spawn' || HARNESSES[k]?.type === 'plugin')
+    : targetKeys === null
+      ? []
+      : targetKeys.filter(k => HARNESSES[k]?.type !== 'copy');
 
   // Check if any copy harness has existing destination files
   const existingCopy = copyCandidates.filter(key => {
@@ -933,7 +936,7 @@ function cmdDoctor() {
       let legacyFiles = [];
       try {
         legacyFiles = fs.readdirSync(legacyUserDir).filter((f) => f.endsWith('.md') && !f.startsWith('.'));
-      } catch (e) {
+      } catch {
         legacyFiles = [];
       }
       const legacyNames = legacyFiles.map((f) => f.slice(0, -3));
