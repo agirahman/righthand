@@ -6,17 +6,20 @@ RightHand personas are portable skills. Each harness has its own install path. U
 
 | Route | Best for |
 |---|---|
-| Plugin door | Oh My Pi |
-| Pi package | Pi |
 | Native plugin install | OpenCode (`righthand setup opencode`) |
-| Native extension copy | Command Code |
+| Native plugin install | Oh My Pi (`righthand setup omp`) |
+| Native mod install | Command Code (`righthand setup cmdc`) |
+| Pi package | Pi (`righthand setup pi`) |
 | Git clone | Any harness that reads repo skills |
 
-## Plugin-door installs (Oh My Pi)
+## Native plugin installs
 
-- **Oh My Pi**: `omp plugin marketplace add agirahman/righthand`; `omp plugin install righthand@righthand`
+- **Oh My Pi**: `righthand setup omp` runs `omp plugin install @agirahman/righthand`; OMP loads the extension from the package's `omp.extensions` metadata. The older plugin-door route (`omp plugin marketplace add agirahman/righthand`; `omp plugin install righthand@righthand`) still works and is detected the same way.
+- **OpenCode**: `righthand setup opencode` runs `opencode plugin add @agirahman/righthand@latest`.
+- **Command Code**: `righthand setup cmdc` runs `cmdc mods add -g @agirahman/righthand`.
+- **Pi**: `righthand setup pi` runs `pi install npm:@agirahman/righthand`.
 
-Updates: use each harness's own update command or re-run install. Removal: use each harness's uninstall command.
+Updates: `righthand update <harness>` runs the harness's own native update command — `cmdc mods update` (refreshes every configured Command Code mod), `pi update npm:@agirahman/righthand`, `omp plugin upgrade @agirahman/righthand`, or `opencode plugin update <recorded target>` — and `righthand update all` does this for every native harness at once. A bare `righthand update` only re-syncs copy-based files. Removal: use each harness's uninstall command.
 
 ## Pi (package)
 
@@ -24,7 +27,7 @@ Updates: use each harness's own update command or re-run install. Removal: use e
 pi install npm:@agirahman/righthand
 ```
 
-Reads `pi.skills` from `package.json`. Update with `pi update --extensions`.
+Reads `pi.skills` from `package.json`. Update with `pi update npm:@agirahman/righthand` (`righthand update pi` runs the same).
 
 ## Shared-folder install
 

@@ -75,10 +75,10 @@ A ticket closes only when the board at `.righthand/tickets/<TICKET>/board.jsonl`
 # 1. Install globally
 npm install -g @agirahman/righthand
 
-# 2. Set up a harness (copies or installs the native integration)
-righthand setup cmdc        # Command Code (Linux/macOS: cmd, Windows: cmdc)
-righthand setup pi          # Pi Coding Agent
-righthand setup omp         # Oh My Pi (copies to .omp/extensions/)
+# 2. Set up a harness (installs the native integration, syncs skills)
+righthand setup cmdc        # Command Code (runs: cmdc mods add -g @agirahman/righthand)
+righthand setup pi          # Pi Coding Agent (runs: pi install npm:@agirahman/righthand)
+righthand setup omp         # Oh My Pi (native plugin install: omp plugin install @agirahman/righthand)
 righthand setup opencode    # OpenCode (native plugin install: opencode plugin add)
 righthand setup all         # Set up every detected harness at once
 
@@ -108,7 +108,8 @@ righthand blast-radius [scope]   # Map blast radius + triage (activates pinky)
 righthand council [flags]        # Multi-model council review of a diff (--print to dry-run)
 # --- Setup & Maintenance ---
 righthand setup <harness|all>    # Install RightHand into a harness
-righthand update [harness]       # Re-sync omp files / run opencode plugin update after npm update
+righthand update <harness>   # Re-sync copy files and run that harness's native update command
+righthand update all         # The same for every native harness (cmdc, pi, omp, opencode)
 righthand doctor                 # Health check: PATH, files, active persona
 
 # --- Info ---
@@ -135,7 +136,7 @@ RightHand was originally built as a first-class Command Code mod.
   - `/righthand` — open fuzzy picker or show active persona.
   - `/righthand <persona>` — switch persona on-the-fly.
   - `/righthand off` — restore default prompt.
-- **Update after npm upgrade**: `righthand update cmdc` (re-syncs the sixteen skills to `~/.commandcode/skills` and removes profiles of retired personas)
+- **Update after npm upgrade**: `righthand update cmdc` (runs `cmdc mods update`, which refreshes every configured Command Code package mod, then re-syncs the sixteen skills to `~/.commandcode/skills` and removes profiles of retired personas)
 - **Details**: See [`.commandcode-mod/README.md`](./.commandcode-mod/README.md).
 - Readonly personas are guarded by the mod: project writes are blocked, reports go under `.righthand/`. `palm` alone may also integrate and release: `git fetch`, `git rebase`, `git push` a ticket branch or a version tag, `git add`, `git commit -m`, `git tag v<version>`, `gh pr create/edit` and `gh release create/edit/delete`, plus a version-only write to `package.json` and `package-lock.json`. Still blocked for it: `git commit --amend/--no-verify` or no message, `git tag -d/-f/-e`, force and delete pushes, pushes to `main`, `gh pr merge`, `npm version` and `npm publish`.
 
@@ -151,18 +152,20 @@ Pi supports native extensions that hook agent lifecycle events.
   - `/righthand <persona>` — interactive slash command with full tab-autocomplete for all six personas.
   - `/righthand off` — clear persona.
 - **Status Indicator**: Displays current persona badge in the Pi UI status bar.
+- **Update after npm upgrade**: `righthand update pi` (runs `pi update npm:@agirahman/righthand`).
 - **Details**: See [`.pi-plugin/README.md`](./.pi-plugin/README.md).
 
 ### 3. Oh My Pi (`.omp/`)
-Oh My Pi automatically discovers native extensions placed in `<cwd>/.omp/extensions/`.
+Oh My Pi loads the RightHand extension from the installed package through its `omp.extensions` metadata, so no extension files are copied into the home tree.
 
-- **Setup**:
+- **Setup** (invokes OMP's native plugin installer):
   ```bash
   righthand setup omp
-  # Copies .omp/extensions/righthand.ts into <cwd>/.omp/extensions/
+  # Runs internally: omp plugin install @agirahman/righthand
+  # and retires any stale copy-era extension with a .bak- backup
   ```
-- **Behavior**: Auto-discovered by OMP runtime without manual plugin trust approval prompts. Hooks `before_agent_start` and registers `/righthand` with interactive picker.
-- **Update after npm upgrade**: `righthand update omp`
+- **Behavior**: Hooks `before_agent_start` and registers `/righthand` with an interactive picker. Skills stay synced to the OMP agent tree (`~/.omp/agent/skills`, or under `$PI_CONFIG_DIR` when set).
+- **Update after npm upgrade**: `righthand update omp` (runs `omp plugin upgrade @agirahman/righthand`; only when OMP detects the installed plugin).
 - **Details**: See [`.omp/README.md`](./.omp/README.md).
 
 ### 4. OpenCode (`.opencode-plugin/`)

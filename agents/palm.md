@@ -122,7 +122,7 @@ Confirm `.righthand/` exists before dispatching; run `righthand init` when it do
 
 ## Adapters
 
-Four harnesses are supported: `commandcode`, `pi`, `omp`, and `opencode`, and all four are `righthand launch` targets because each manifest exposes `dispatchable: true` plus a `buildLaunch` hook. `omp` is a copy-type install and `opencode` is a native plugin install, so run `righthand setup <harness>` once before launching either and the installed extension or plugin injects the persona. `righthand launch <harness> <persona> --print` shows the exact argv. Unverified cells say `unverified`.
+Four harnesses are supported: `commandcode`, `pi`, `omp`, and `opencode`, and all four are `righthand launch` targets because each manifest exposes `dispatchable: true` plus a `buildLaunch` hook. `omp` and `opencode` are native plugin installs, so run `righthand setup <harness>` once before launching either and the installed extension or plugin injects the persona. `righthand launch <harness> <persona> --print` shows the exact argv. Unverified cells say `unverified`.
 
 | Harness id | Launch command | Persona injection | Model selection | Prompt submission | Caveat |
 |---|---|---|---|---|---|
@@ -158,7 +158,7 @@ Lane creation follows the `worktree-lanes` skill. Reporting and board events fol
 
 ### OMP verified mechanics
 
-- OMP is a copy-type harness that is also a dispatch target: `righthand setup omp` copies `.omp/extensions/righthand.ts` into `<cwd>/.omp/extensions/`, and the manifest declares `dispatchable: true` with a `buildLaunch` hook (`harness/omp/manifest.js`). `righthand launch omp <persona>` spawns `omp -e <absolute path to .omp/extensions/righthand.ts>` with `RIGHTHAND_PERSONA=<persona>` in the child env, adding `--model=<id>` when the persona resolves an OMP model. The absolute `-e` path is deliberate: it loads the repo extension even in a lane that carries no copy.
+- OMP is a native plugin harness that is also a dispatch target: `righthand setup omp` runs `omp plugin install @agirahman/righthand` (the extension loads from the package's `omp.extensions` metadata, and setup retires any stale copy-era extension with a `.bak-` backup), and the manifest declares `dispatchable: true` with a `buildLaunch` hook (`harness/omp/manifest.js`). `righthand launch omp <persona>` spawns `omp -e <absolute path to .omp/extensions/righthand.ts>` with `RIGHTHAND_PERSONA=<persona>` in the child env, adding `--model=<id>` when the persona resolves an OMP model. The absolute `-e` path is deliberate: it loads the repo extension even in a lane that carries no copy. Update the install with `righthand update omp` (runs `omp plugin upgrade @agirahman/righthand` when OMP detects the plugin).
 - The launch builder already passes `-e` with an absolute path, so a lane that carries no copy still loads the extension. When launching OMP by hand, the same shape works: `omp -e .omp/extensions/righthand.ts --cwd <lane>`. `--no-extensions` disables discovery but an explicit `-e` path still loads.
 - Headless runs use `-p`: `omp -p "read .righthand/tickets/<TICKET>/task.md and follow it"`. Without `-p` the positional message is submitted interactively, which is the shape a pane-driven dispatch uses.
 - Persona selection is unchanged from the other harnesses: the extension calls `readActivePersona(ctx.cwd)`, so `RIGHTHAND_PERSONA=<persona>` in the child environment wins over the state file, and `/righthand <persona>` switches at runtime. Both paths reach the same extension entry, `harness/omp/extension.ts`.
