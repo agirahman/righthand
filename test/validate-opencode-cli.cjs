@@ -79,6 +79,64 @@ try {
     throw new Error('update did not invoke OpenCode with the configured target: ' + calls.join(' | '));
   }
 
+  // Regression: host-pinned targets keep updating. The version slot must
+  // accept a bare name, a dist tag, and a full semver string.
+  for (const target of [
+    '@agirahman/righthand',
+    '@agirahman/righthand@latest',
+    '@agirahman/righthand@next',
+    '@agirahman/righthand@1.4.2-rc.1+build.4',
+  ]) {
+    fs.rmSync(path.join(configDir, 'opencode.json'), { force: true });
+    fs.rmSync(path.join(configDir, 'opencode.jsonc'), { force: true });
+    fs.writeFileSync(path.join(configDir, 'opencode.json'),
+      JSON.stringify({ plugin: [target] }, null, 2) + '\n', 'utf8');
+    const validBefore = calls.length;
+    const validUpdate = run(['update', 'opencode'], env);
+    if (validUpdate.status !== 0 || !validUpdate.stdout.includes('\u2713 updated')) {
+      throw new Error('update failed for valid target ' + target + ': ' + validUpdate.stdout);
+    }
+    calls = fs.readFileSync(logFile, 'utf8').trim().split(/\r?\n/);
+    if (calls.length !== validBefore + 1 || !calls.at(-1).includes('plugin update ' + target)) {
+      throw new Error('update did not invoke OpenCode for valid target ' + target + ': ' + calls.join(' | '));
+    }
+  }
+
+  // Regression: a config-derived target carrying shell metacharacters must
+  // never reach the OpenCode CLI, which righthand spawns through a shell.
+  const sentinel = path.join(tmp, process.platform === 'win32' ? 'sentinel.txt' : 'sentinel');
+  const maliciousTarget = process.platform === 'win32'
+    ? '@agirahman/righthand@1.4.2 & echo pwned > sentinel.txt'
+    : '@agirahman/righthand@1.4.2; touch sentinel';
+  fs.rmSync(path.join(configDir, 'opencode.json'), { force: true });
+  fs.writeFileSync(path.join(configDir, 'opencode.json'),
+    JSON.stringify({ plugin: [maliciousTarget] }, null, 2) + '\n', 'utf8');
+  const rejectedBefore = calls.length;
+  const rejectedUpdate = run(['update', 'opencode'], env);
+  calls = fs.readFileSync(logFile, 'utf8').trim().split(/\r?\n/);
+  if (calls.length !== rejectedBefore || fs.existsSync(sentinel)) {
+    throw new Error('update executed an unsafe configured plugin target');
+  }
+  if (!rejectedUpdate.stdout.includes('plugin not configured. Run: righthand setup opencode')) {
+    throw new Error('update did not report the unsafe target as unconfigured: ' + rejectedUpdate.stdout);
+  }
+
+  // Regression: a target ending in a line terminator must not slip past a
+  // validator whose end anchor matches before a final newline.
+  for (const terminator of ['\n', '\r\n']) {
+    fs.writeFileSync(path.join(configDir, 'opencode.json'),
+      JSON.stringify({ plugin: ['@agirahman/righthand@latest' + terminator] }, null, 2) + '\n', 'utf8');
+    const trailingBefore = calls.length;
+    const trailingUpdate = run(['update', 'opencode'], env);
+    calls = fs.readFileSync(logFile, 'utf8').trim().split(/\r?\n/);
+    if (calls.length !== trailingBefore) {
+      throw new Error('update executed a configured target with a trailing line terminator');
+    }
+    if (!trailingUpdate.stdout.includes('plugin not configured. Run: righthand setup opencode')) {
+      throw new Error('update did not report the trailing-terminator target as unconfigured: ' + trailingUpdate.stdout);
+    }
+  }
+
   fs.writeFileSync(path.join(configDir, 'opencode.json'), '{ invalid json', 'utf8');
   const unreadableStatus = run(['status'], env);
   if (!unreadableStatus.stdout.includes('opencode: config unreadable')) {
