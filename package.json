@@ -4,6 +4,13 @@
   "description": "RightHand: specialist agent personas and multi-agent orchestration for Herdr workspaces across coding harnesses",
   "main": "dist/.commandcode-mod/mods/righthand.js",
   "types": "dist/.commandcode-mod/mods/righthand.d.ts",
+  "exports": {
+    ".": {
+      "require": "./dist/.commandcode-mod/mods/righthand.js",
+      "default": "./.opencode-plugin/plugins/righthand/index.mjs"
+    },
+    "./tui": "./.opencode-plugin/plugins/righthand/tui.mjs"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/agirahman/righthand.git"

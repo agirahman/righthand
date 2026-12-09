@@ -8,7 +8,8 @@ RightHand personas are portable skills. Each harness has its own install path. U
 |---|---|
 | Plugin door | Oh My Pi |
 | Pi package | Pi |
-| Native extension copy | Command Code, OpenCode |
+| Native plugin install | OpenCode (`righthand setup opencode`) |
+| Native extension copy | Command Code |
 | Git clone | Any harness that reads repo skills |
 
 ## Plugin-door installs (Oh My Pi)

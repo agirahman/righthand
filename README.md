@@ -79,7 +79,7 @@ npm install -g @agirahman/righthand
 righthand setup cmdc        # Command Code (Linux/macOS: cmd, Windows: cmdc)
 righthand setup pi          # Pi Coding Agent
 righthand setup omp         # Oh My Pi (copies to .omp/extensions/)
-righthand setup opencode    # OpenCode (copies two plugins to .opencode/plugins/)
+righthand setup opencode    # OpenCode (native plugin install: opencode plugin add)
 righthand setup all         # Set up every detected harness at once
 
 # 3. Check health
@@ -108,7 +108,7 @@ righthand blast-radius [scope]   # Map blast radius + triage (activates pinky)
 righthand council [flags]        # Multi-model council review of a diff (--print to dry-run)
 # --- Setup & Maintenance ---
 righthand setup <harness|all>    # Install RightHand into a harness
-righthand update [harness]       # Re-sync files for omp/opencode after npm update
+righthand update [harness]       # Re-sync omp files / run opencode plugin update after npm update
 righthand doctor                 # Health check: PATH, files, active persona
 
 # --- Info ---
@@ -168,16 +168,18 @@ Oh My Pi automatically discovers native extensions placed in `<cwd>/.omp/extensi
 ### 4. OpenCode (`.opencode-plugin/`)
 OpenCode uses the native `@opencode/plugin` and `@opencode/plugin/tui` APIs.
 
-- **Setup**:
+- **Setup** (invokes OpenCode's native plugin installer — no plugin files are copied):
   ```bash
   righthand setup opencode
-  # Copies one plugin directory into ~/.config/opencode/plugins/righthand/
+  # Runs internally: opencode plugin add @agirahman/righthand@latest
   ```
-- **One plugin directory installed**:
-  - `righthand/index.js` — injects active persona into system prompt on every session context event (hooks `session.hook("context")`).
-  - `righthand/tui.js` — registers native `/righthand` slash command with interactive persona picker, footer status indicator, and toast notifications. State is stored per session in `~/.local/state/opencode/righthand.json`.
+- **Native plugin package**: the generated bundles in `.opencode-plugin/plugins/righthand/` are shipped through the package's conditional exports (root default → `index.mjs`, `./tui` → `tui.mjs`) and are loaded when OpenCode installs the plugin:
+  - `righthand/index.mjs` — injects active persona into system prompt on every session context event (hooks `session.hook("context")`).
+  - `righthand/tui.mjs` — registers native `/righthand` slash command with interactive persona picker, footer status indicator, and toast notifications. State is stored per session in `~/.local/state/opencode/righthand.json`.
+- **Skills** remain synced to the OpenCode config directory after setup.
+- **Old plugin copies**: plugin directories that earlier releases copied into `~/.config/opencode/plugins/` or `.opencode/` are not removed automatically by the native install; remove them manually if you want them gone.
 - **Slash Command**: `/righthand <persona>` | `/righthand off` | `/righthand list` | `/righthand` (picker)
-- **Update after npm upgrade**: `righthand update opencode`
+- **Update after npm upgrade**: `righthand update opencode` (updates the package target recorded in OpenCode config).
 - **Details**: See [`.opencode-plugin/README.md`](./.opencode-plugin/README.md).
 
 ### 5. Cross-Harness Portable Skills (`skills/`)

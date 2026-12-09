@@ -609,8 +609,8 @@ async function main() {
 
     const openCodeConfigs = require('../harness/opencode/bundle.config.cjs');
     const openCodeResults = openCodeConfigs.map((config) => bundle({ ...config, check: true }));
-    check('generated server and TUI bundles match OpenCode config', openCodeConfigs.length === 2 && openCodeResults.every((result) => result.count === 1));
-    check('OpenCode bundle config contains exactly two entries', openCodeConfigs.length === 2);
+    check('generated OpenCode bundles (server, TUI, and .mjs copies) match OpenCode config', openCodeConfigs.length === 4 && openCodeResults.every((result) => result.count === 1));
+    check('OpenCode bundle config contains exactly four entries', openCodeConfigs.length === 4);
 
     console.log(`EVIDENCE: ${JSON.stringify({ readonlyDecisions }, null, 2)}`);
     if (failed > 0) {

@@ -23,6 +23,10 @@ function configBaseDir() {
 }
 
 function resolveDestBase(h) {
+  if (h && h.destBase === 'opencode') {
+    const override = process.env.OPENCODE_CONFIG_DIR;
+    return override ? path.resolve(override) : path.join(configBaseDir(), 'opencode');
+  }
   if (h && h.destBase === 'home') return configBaseDir();
   if (h && h.destBase === 'omp') {
     // OMP keeps its extension tree under $PI_CONFIG_DIR when that override

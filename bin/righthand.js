@@ -651,16 +651,17 @@ function cmdSetup(target, opts) {
     const h = HARNESSES[key];
     console.log(`\n[${h.label}]`);
 
-    if (h.type === 'spawn') {
+    if (h.type === 'spawn' || h.type === 'plugin') {
+      const args = h.args;
       if (!isInPath(h.bin)) {
         console.log(`  ✗ "${h.bin}" not found in PATH — install ${h.label} first`);
         continue;
       }
       if (dryRun) {
-        console.log(`  → (dry run) ${h.bin} ${h.args.join(' ')}`);
+        console.log(`  → (dry run) ${h.bin} ${args.join(' ')}`);
       } else {
-        console.log(`  → running: ${h.bin} ${h.args.join(' ')}`);
-        const r = spawnSync(h.bin, h.args, { shell: true, stdio: 'inherit' });
+        console.log(`  → running: ${h.bin} ${args.join(' ')}`);
+        const r = spawnSync(h.bin, args, { shell: true, stdio: 'inherit' });
         if (r.status === 0) {
           console.log(`  ✓ installed via ${h.bin}`);
         } else {
@@ -715,6 +716,10 @@ function cmdUpdate(target, opts) {
     ? [resolveHarness(target)].filter(k => k && HARNESSES[k]?.type === 'copy')
     : allCopy;
 
+  const pluginTargets = target
+    ? [resolveHarness(target)].filter(k => k && HARNESSES[k]?.type === 'plugin')
+    : [];
+
   // spawn targets
   const spawnTargets = target
     ? [resolveHarness(target)].filter(k => k && HARNESSES[k]?.type === 'spawn')
@@ -726,7 +731,7 @@ function cmdUpdate(target, opts) {
     return h.files.some(({ dest }) => fs.existsSync(resolveDestPath(h, dest)));
   });
 
-  if (copyCandidates.length > 0 && existingCopy.length === 0 && spawnTargets.length === 0) {
+  if (copyCandidates.length > 0 && existingCopy.length === 0 && spawnTargets.length === 0 && pluginTargets.length === 0) {
     console.log('No harness files found. Run: righthand setup <harness>');
     return;
   }
@@ -770,6 +775,34 @@ function cmdUpdate(target, opts) {
     }
   }
 
+  for (const key of pluginTargets) {
+    const h = HARNESSES[key];
+    const m = getHarnessManifest(key);
+    const status = m && typeof m.readPluginConfig === 'function' ? m.readPluginConfig() : { configured: false };
+    console.log(`\n[${h.label}] - updating plugin package`);
+    if (status.error) {
+      console.log('  plugin config unreadable: ' + status.configPath + ' (' + status.error + ')');
+      continue;
+    }
+    if (!status.configured) {
+      console.log('  plugin not configured. Run: righthand setup ' + key);
+      continue;
+    }
+    if (!isInPath(h.bin)) {
+      console.log(`  ✗ "${h.bin}" not found in PATH`);
+      continue;
+    }
+    const packageTarget = status.packageTarget || h.packageSpec;
+    const args = ['plugin', 'update', packageTarget];
+    if (dryRun) {
+      console.log(`  → (dry run) ${h.bin} ${args.join(' ')}`);
+    } else {
+      const result = spawnSync(h.bin, args, { shell: true, stdio: 'inherit' });
+      console.log(result.status === 0 ? '  ✓ updated' : `  ✗ update failed (exit ${result.status})`);
+    }
+    runHarnessSkillsAndProfileCleanup(key, dryRun);
+  }
+
   // Spawn harnesses auto-update via package manager
   if (spawnTargets.length > 0) {
     for (const key of spawnTargets) {
@@ -793,7 +826,7 @@ function cmdUpdate(target, opts) {
     }
   }
 
-  if (existingCopy.length === 0 && spawnTargets.length === 0) {
+  if (existingCopy.length === 0 && spawnTargets.length === 0 && pluginTargets.length === 0) {
     // maybe target copy with no existing files
     if (copyCandidates.length > 0) {
       console.log('No harness files found. Run: righthand setup <harness>');

@@ -85,18 +85,14 @@ check('registry HARNESSES deep-equals expected four-entry shape', () => {
       ],
     },
     opencode: {
-      type: 'copy',
+      type: 'plugin',
+      bin: 'opencode',
+      args: ['plugin', 'add', '@agirahman/righthand@latest'],
       aliases: [],
       label: 'OpenCode',
       pathCheck: ['opencode'],
-      destBase: 'home',
-      legacyFiles: [
-        'opencode/plugins/righthand-server.js',
-        'opencode/plugins/righthand-tui.js',
-      ],
-      files: [
-        { src: '.opencode-plugin/plugins/righthand', dest: 'opencode/plugins/righthand' },
-      ],
+      destBase: 'opencode',
+      packageSpec: '@agirahman/righthand@latest',
     },
   };
   if (!deepEqual(registry.HARNESSES, expected)) {
