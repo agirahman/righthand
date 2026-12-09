@@ -34,6 +34,11 @@
     ],
     "image": "https://raw.githubusercontent.com/agirahman/righthand/main/assets/righthand-banner.png"
   },
+  "omp": {
+    "extensions": [
+      "./.omp/extensions/righthand.ts"
+    ]
+  },
   "bin": {
     "righthand": "./bin/righthand.js"
   },

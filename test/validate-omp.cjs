@@ -49,12 +49,17 @@ try {
   // not in the project cwd.
   const { HARNESSES, resolveDestBase } = require('../bin/harness');
   const ompManifest = require('../harness/omp/manifest.js');
-  check('omp manifest declares destBase omp and agent-relative files dest',
-    HARNESSES.omp.destBase === 'omp' &&
-    HARNESSES.omp.files.length === 1 &&
-    HARNESSES.omp.files[0].src === '.omp/extensions/righthand.ts' &&
-    HARNESSES.omp.files[0].dest === 'agent/extensions/righthand.ts' &&
-    typeof ompManifest.skillsTarget === 'function');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  check('omp manifest declares a native plugin install (no copied files)',
+    HARNESSES.omp.type === 'plugin' &&
+    HARNESSES.omp.bin === 'omp' &&
+    JSON.stringify(HARNESSES.omp.args) === JSON.stringify(['plugin', 'install', '@agirahman/righthand']) &&
+    HARNESSES.omp.packageSpec === '@agirahman/righthand' &&
+    HARNESSES.omp.pathCheck.includes('omp') &&
+    !HARNESSES.omp.files);
+  check('root package metadata declares the OMP extension entry',
+    pkg.omp && JSON.stringify(pkg.omp.extensions) === JSON.stringify(['./.omp/extensions/righthand.ts']) &&
+    fs.existsSync(path.join(root, '.omp', 'extensions', 'righthand.ts')));
   check('resolveDestBase resolves omp under the OMP home tree',
     resolveDestBase(HARNESSES.omp) === path.join(userHome, '.omp'));
   const previousPiConfigDir = process.env.PI_CONFIG_DIR;
@@ -70,42 +75,118 @@ try {
     ompManifest.skillsTarget({ dest: 'x' }) === 'x' &&
     ompManifest.skillsTarget({ home: 'y' }) === path.join('y', '.omp', 'agent', 'skills'));
 
-  // setup omp must land the extension, the persona tree and the package skills
-  // in the OMP home tree, and leave the project directory untouched.
+  // setup omp must install the plugin through OMP's native CLI (never copy
+  // extension files into the home tree), sync package skills, and leave the
+  // project directory untouched. The fake `omp` records every invocation.
   const cliDir = path.join(base, 'cli');
   const projectDir = path.join(base, 'project');
   fs.mkdirSync(projectDir, { recursive: true });
-  for (const name of ['bin', 'harness', 'profiles', 'skills', '.omp']) {
+  for (const name of ['bin', 'harness', 'profiles', 'skills']) {
     fs.cpSync(path.join(root, name), path.join(cliDir, name), { recursive: true });
   }
   fs.copyFileSync(path.join(root, 'package.json'), path.join(cliDir, 'package.json'));
-  const setupEnv = { ...process.env, USERPROFILE: userHome, HOME: userHome };
-  delete setupEnv.PI_CONFIG_DIR;
-  const setup = spawnSync(process.execPath, [path.join(cliDir, 'bin', 'righthand.js'), 'setup', 'omp'], {
+
+  const fakeBin = path.join(base, 'fakebin');
+  const ompLog = path.join(base, 'omp.log');
+  const listFixture = path.join(base, 'omp-list.json');
+  fs.mkdirSync(fakeBin, { recursive: true });
+  if (process.platform === 'win32') {
+    fs.writeFileSync(path.join(fakeBin, 'omp.cmd'),
+      '@echo off\r\n' +
+      '>>"%RH_OMP_LOG%" echo %*\r\n' +
+      'if "%~1"=="plugin" if "%~2"=="list" (\r\n' +
+      '  if exist "%RH_OMP_LIST_FIXTURE%" (type "%RH_OMP_LIST_FIXTURE%") else (echo {"npm":[],"marketplace":[]})\r\n' +
+      ')\r\n' +
+      'exit /b 0\r\n', 'utf8');
+  } else {
+    const executable = path.join(fakeBin, 'omp');
+    fs.writeFileSync(executable, [
+      '#!/bin/sh',
+      'printf \'%s\\n\' "$*" >> "$RH_OMP_LOG"',
+      'if [ "$1" = "plugin" ] && [ "$2" = "list" ]; then',
+      '  if [ -n "$RH_OMP_LIST_FIXTURE" ] && [ -f "$RH_OMP_LIST_FIXTURE" ]; then',
+      '    cat "$RH_OMP_LIST_FIXTURE"',
+      '  else',
+      '    printf \'{"npm":[],"marketplace":[]}\'',
+      '  fi',
+      'fi',
+      'exit 0',
+      '',
+    ].join('\n'), 'utf8');
+    fs.chmodSync(executable, 0o755);
+  }
+  const separator = process.platform === 'win32' ? ';' : ':';
+  const runCli = (args) => spawnSync(process.execPath, [path.join(cliDir, 'bin', 'righthand.js'), ...args], {
     cwd: projectDir,
-    env: setupEnv,
+    env: {
+      ...process.env,
+      USERPROFILE: userHome,
+      HOME: userHome,
+      PATH: fakeBin + separator + (process.env.PATH || ''),
+      RH_OMP_LOG: ompLog,
+      RH_OMP_LIST_FIXTURE: listFixture,
+    },
     encoding: 'utf8',
   });
-  const ompExtDir = path.join(userHome, '.omp', 'agent', 'extensions');
-  check('setup omp exits 0 and reports the new paths',
+  const invocations = () => fs.existsSync(ompLog)
+    ? fs.readFileSync(ompLog, 'utf8').trim().split(/\r?\n/).filter((line) => line !== '')
+    : [];
+  const logged = (needle) => invocations().some((line) => line.includes(needle));
+
+  // A stale copy-based install from an older release must be retired when the
+  // native setup runs, so OMP never loads the same extension twice.
+  const staleDir = path.join(userHome, '.omp', 'agent', 'extensions');
+  fs.mkdirSync(staleDir, { recursive: true });
+  fs.writeFileSync(path.join(staleDir, 'righthand.ts'), '// stale copy-era extension\n');
+
+  const setup = runCli(['setup', 'omp']);
+  check('setup omp exits 0 and reports the native install',
     setup.status === 0 &&
-    setup.stdout.includes(path.join(ompExtDir, 'righthand.ts')) &&
-    setup.stdout.includes(path.join(ompExtDir, 'righthand-profiles')));
-  check('setup omp copies the extension to ~/.omp/agent/extensions',
-    fs.existsSync(path.join(ompExtDir, 'righthand.ts')));
-  const shippedProfiles = path.join(ompExtDir, 'righthand-profiles');
-  const repoProfileCount = fs.readdirSync(path.join(root, 'profiles')).filter((f) => f.endsWith('.md')).length;
-  const shippedProfileCount = fs.existsSync(shippedProfiles)
-    ? fs.readdirSync(shippedProfiles).filter((f) => f.endsWith('.md')).length
-    : 0;
-  check('setup omp ships every package persona next to the extension',
-    repoProfileCount > 0 && shippedProfileCount === repoProfileCount);
+    setup.stdout.includes('omp plugin install @agirahman/righthand') &&
+    setup.stdout.includes('\u2713 installed via omp'));
+  check('setup omp invokes OMP\u2019s native installer exactly once',
+    logged('plugin install @agirahman/righthand') &&
+    invocations().filter((line) => line.includes('plugin install')).length === 1);
+  check('setup omp retires the stale copy-era extension with a .bak- backup and copies no extension in',
+    !fs.existsSync(path.join(staleDir, 'righthand.ts')) &&
+    fs.readdirSync(staleDir).some((f) => f.startsWith('righthand.ts.bak-')));
   const skillsRoot = path.join(userHome, '.omp', 'agent', 'skills');
   check('setup omp syncs package skills to ~/.omp/agent/skills',
     fs.existsSync(skillsRoot) &&
     fs.readdirSync(skillsRoot).filter((n) => !n.startsWith('.')).length > 0);
   check('setup omp writes nothing into the project directory',
     !fs.existsSync(path.join(projectDir, '.omp')));
+
+  const callCount = invocations().length;
+  const missingUpdate = runCli(['update', 'omp']);
+  check('update omp without an install reports the missing plugin and mutates nothing',
+    missingUpdate.status === 0 &&
+    missingUpdate.stdout.includes('plugin not installed. Run: righthand setup omp') &&
+    invocations().length === callCount + 1 &&
+    !logged('plugin upgrade'));
+
+  fs.writeFileSync(listFixture, JSON.stringify({
+    npm: [{ name: '@agirahman/righthand', version: pkg.version, enabled: true }],
+    marketplace: [],
+  }));
+  const update = runCli(['update', 'omp']);
+  const upgrades = invocations().filter((line) => line.includes('plugin upgrade'));
+  check('update omp upgrades the recorded package target',
+    update.status === 0 && update.stdout.includes('\u2713 updated') &&
+    upgrades.length === 1 && upgrades[0].includes('plugin upgrade @agirahman/righthand'));
+  check('update omp re-syncs skills after the native upgrade',
+    update.stdout.includes('skills: ') &&
+    fs.existsSync(skillsRoot));
+
+  fs.writeFileSync(listFixture, JSON.stringify({
+    npm: [],
+    marketplace: [{ id: 'righthand@righthand', entries: [{ version: pkg.version }], scope: 'user' }],
+  }));
+  const mktUpdate = runCli(['update', 'omp']);
+  check('a marketplace-era install still detects and upgrades by package name',
+    mktUpdate.status === 0 &&
+    mktUpdate.stdout.includes('\u2713 updated') &&
+    logged('plugin upgrade @agirahman/righthand'));
 
   const handlers = new Map();
   let command;

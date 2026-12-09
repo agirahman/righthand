@@ -77,14 +77,15 @@ check('registry HARNESSES deep-equals expected four-entry shape', () => {
       packageSpec: 'npm:@agirahman/righthand',
     },
     omp: {
-      type: 'copy',
+      type: 'plugin',
+      bin: 'omp',
+      args: ['plugin', 'install', '@agirahman/righthand'],
       aliases: [],
       label: 'Oh-My-Pi (OMP)',
-      pathCheck: [],
+      pathCheck: ['omp'],
       destBase: 'omp',
-      files: [
-        { src: '.omp/extensions/righthand.ts', dest: 'agent/extensions/righthand.ts' },
-      ],
+      legacyFiles: ['agent/extensions/righthand.ts'],
+      packageSpec: '@agirahman/righthand',
     },
     opencode: {
       type: 'plugin',
