@@ -83,6 +83,9 @@ module.exports = {
   aliases: [],
   label: 'Pi Coding Agent',
   pathCheck: ['pi'],
+  // Pi loads the skill tree declared in the package's pi.skills metadata;
+  // no separate copy is synced into the user's home tree.
+  skillsBundled: true,
   dispatchable: true,
   buildLaunch: piLaunch.buildLaunch,
   detectInstall: detectInstall,

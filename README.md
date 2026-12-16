@@ -164,7 +164,7 @@ Oh My Pi loads the RightHand extension from the installed package through its `o
   # Runs internally: omp plugin install @agirahman/righthand
   # and retires any stale copy-era extension with a .bak- backup
   ```
-- **Behavior**: Hooks `before_agent_start` and registers `/righthand` with an interactive picker. Skills stay synced to the OMP agent tree (`~/.omp/agent/skills`, or under `$PI_CONFIG_DIR` when set).
+- **Behavior**: Hooks `before_agent_start` and registers `/righthand` with an interactive picker. Skills stay synced to OMP's active agent tree: `~/.omp/agent/skills` by default, `$PI_CONFIG_DIR/agent/skills` when `$PI_CONFIG_DIR` is a folder name under home, `profiles/<profile>/agent/skills` when `$OMP_PROFILE` or `$PI_PROFILE` selects a profile, and `$PI_CODING_AGENT_DIR/skills` otherwise. Both setup and update retire stale copy-era extensions in those locations with a `.bak-` backup.
 - **Update after npm upgrade**: `righthand update omp` (runs `omp plugin upgrade @agirahman/righthand`; only when OMP detects the installed plugin).
 - **Details**: See [`.omp/README.md`](./.omp/README.md).
 
@@ -180,7 +180,7 @@ OpenCode uses the native `@opencode/plugin` and `@opencode/plugin/tui` APIs.
   - `righthand/index.mjs` — injects active persona into system prompt on every session context event (hooks `session.hook("context")`).
   - `righthand/tui.mjs` — registers native `/righthand` slash command with interactive persona picker, footer status indicator, and toast notifications. State is stored per session in `~/.local/state/opencode/righthand.json`.
 - **Skills** remain synced to the OpenCode config directory after setup.
-- **Old plugin copies**: plugin directories that earlier releases copied into `~/.config/opencode/plugins/` or `.opencode/` are not removed automatically by the native install; remove them manually if you want them gone.
+- **Old plugin copies**: `righthand setup opencode` and `righthand update opencode` retire copy-era entries in the OpenCode config root (`plugins/righthand-server.js`, `plugins/righthand-tui.js`, `plugins/righthand/`, and `plugins/righthand-profiles/`) with a `.bak-` backup. Copy-era files in a project-local `.opencode/` are still not removed automatically; remove them manually if you want them gone. If OpenCode briefly reports a freshly installed plugin as "Plugin is not configured" during update, RightHand retries the update with backoff.
 - **Slash Command**: `/righthand <persona>` | `/righthand off` | `/righthand list` | `/righthand` (picker)
 - **Update after npm upgrade**: `righthand update opencode` (updates the package target recorded in OpenCode config).
 - **Details**: See [`.opencode-plugin/README.md`](./.opencode-plugin/README.md).

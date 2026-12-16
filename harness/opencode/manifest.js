@@ -175,8 +175,20 @@ function updatePlan(ctx) {
   }
   // Update the target actually recorded in OpenCode config, not the install
   // spec: the host may pin a version (`@agirahman/righthand@1.4.2`).
-  return { argv: ['plugin', 'update', status.packageTarget || PACKAGE_SPEC] };
+  // A freshly installed plugin is not registered until the OpenCode service
+  // finishes loading it, so the CLI can briefly report it as unconfigured.
+  return {
+    argv: ['plugin', 'update', status.packageTarget || PACKAGE_SPEC],
+    retryOn: 'Plugin is not configured',
+  };
 }
+
+const LEGACY_FILES = [
+  'plugins/righthand-server.js',
+  'plugins/righthand-tui.js',
+  'plugins/righthand',
+  'plugins/righthand-profiles',
+];
 
 module.exports = {
   key: 'opencode',
@@ -187,6 +199,7 @@ module.exports = {
   args: ['plugin', 'add', PACKAGE_SPEC],
   pathCheck: ['opencode'],
   destBase: 'opencode',
+  legacyFiles: LEGACY_FILES,
   packageSpec: PACKAGE_SPEC,
   dispatchable: true,
   buildLaunch: opencodeLaunch.buildLaunch,

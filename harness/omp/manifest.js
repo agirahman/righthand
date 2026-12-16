@@ -10,6 +10,44 @@ const ompLaunch = require('./launch');
 const IS_WIN = process.platform === 'win32';
 const PACKAGE_NAME = '@agirahman/righthand';
 
+const PROFILE_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const WINDOWS_RESERVED_BASENAME_RE = /^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*)?$/i;
+
+// Mirrors OMP's own profile resolution: $OMP_PROFILE wins even when empty,
+// legacy $PI_PROFILE is the fallback, and 'default' or an invalid name means
+// the default agent tree. PI_CONFIG_DIR is a folder name under the home
+// directory, not an absolute base.
+function normalizeProfileName(raw) {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed || trimmed === 'default') return null;
+  if (trimmed === '.' || trimmed === '..' || trimmed.endsWith('.')) return null;
+  if (!PROFILE_NAME_RE.test(trimmed) || WINDOWS_RESERVED_BASENAME_RE.test(trimmed)) return null;
+  return trimmed;
+}
+
+function resolvePaths(opts) {
+  const o = opts || {};
+  const env = o.env || process.env;
+  const home = o.home || os.homedir();
+  const root = path.join(home, env.PI_CONFIG_DIR || '.omp');
+  const rawProfile = env.OMP_PROFILE !== undefined ? env.OMP_PROFILE : env.PI_PROFILE;
+  const profile = o.profile !== undefined ? normalizeProfileName(o.profile) : normalizeProfileName(rawProfile);
+  const defaultAgentDir = path.join(root, 'agent');
+  const agentOverride = env.PI_CODING_AGENT_DIR ? path.resolve(env.PI_CODING_AGENT_DIR) : null;
+  const agentDir = profile
+    ? path.join(root, 'profiles', profile, 'agent')
+    : (agentOverride || defaultAgentDir);
+  return {
+    home,
+    root,
+    profile,
+    defaultAgentDir,
+    agentDir,
+    skillsDir: path.join(agentDir, 'skills'),
+  };
+}
+
 function skillsTarget(opts) {
   opts = opts || {};
   const candidates = [
@@ -22,10 +60,35 @@ function skillsTarget(opts) {
   for (const candidate of candidates) {
     if (candidate) return candidate;
   }
-  // OMP keeps its tree under $PI_CONFIG_DIR when that override is set,
-  // otherwise ~/.omp; both match where resolveDestBase() places files.
-  const base = process.env.PI_CONFIG_DIR || path.join(opts.home || os.homedir(), '.omp');
-  return path.join(base, 'agent', 'skills');
+  return resolvePaths(opts).skillsDir;
+}
+
+// Copy-era installs could live in the default agent tree, a profile's agent
+// tree, or a $PI_CODING_AGENT_DIR override. Return every candidate so setup
+// retires stale extensions wherever OMP would have loaded them.
+function legacyPaths(opts) {
+  const o = opts || {};
+  const env = o.env || process.env;
+  const p = resolvePaths(o);
+  const candidates = [
+    path.join(p.root, 'agent', 'extensions', 'righthand.ts'),
+    path.join(p.agentDir, 'extensions', 'righthand.ts'),
+  ];
+  if (p.profile) {
+    candidates.push(path.join(p.root, 'profiles', p.profile, 'agent', 'extensions', 'righthand.ts'));
+  }
+  if (env.PI_CODING_AGENT_DIR) {
+    candidates.push(path.join(path.resolve(env.PI_CODING_AGENT_DIR), 'extensions', 'righthand.ts'));
+  }
+  const seen = new Set();
+  const out = [];
+  for (const candidate of candidates) {
+    const resolved = path.resolve(candidate);
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    out.push(resolved);
+  }
+  return out;
 }
 
 // OMP records npm plugins it installed with `omp plugin install`; detection
@@ -99,6 +162,8 @@ module.exports = {
   dispatchable: true,
   buildLaunch: ompLaunch.buildLaunch,
   skillsTarget: skillsTarget,
+  legacyPaths: legacyPaths,
+  resolvePaths: resolvePaths,
   detectInstall: detectInstall,
   updatePlan: updatePlan,
   statusInfo: statusInfo,

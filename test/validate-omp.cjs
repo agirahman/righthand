@@ -63,12 +63,34 @@ try {
   check('resolveDestBase resolves omp under the OMP home tree',
     resolveDestBase(HARNESSES.omp) === path.join(userHome, '.omp'));
   const previousPiConfigDir = process.env.PI_CONFIG_DIR;
-  process.env.PI_CONFIG_DIR = path.join(base, 'pi-config');
-  check('resolveDestBase and skillsTarget honor PI_CONFIG_DIR',
-    resolveDestBase(HARNESSES.omp) === path.join(base, 'pi-config') &&
-    ompManifest.skillsTarget({}) === path.join(base, 'pi-config', 'agent', 'skills'));
+  const previousOmpProfile = process.env.OMP_PROFILE;
+  const previousPiProfile = process.env.PI_PROFILE;
+  const previousPiCodingAgentDir = process.env.PI_CODING_AGENT_DIR;
+  delete process.env.OMP_PROFILE;
+  delete process.env.PI_PROFILE;
+  delete process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CONFIG_DIR = 'pi-config';
+  check('resolveDestBase and skillsTarget honor PI_CONFIG_DIR as a folder name under home',
+    resolveDestBase(HARNESSES.omp) === path.join(userHome, 'pi-config') &&
+    ompManifest.skillsTarget({}) === path.join(userHome, 'pi-config', 'agent', 'skills'));
+  process.env.OMP_PROFILE = 'work';
+  check('omp profile mode resolves the profile agent tree and copies with PI_CODING_AGENT_DIR ignored',
+    ompManifest.skillsTarget({}) === path.join(userHome, 'pi-config', 'profiles', 'work', 'agent', 'skills') &&
+    ompManifest.legacyPaths({}).includes(path.join(userHome, 'pi-config', 'profiles', 'work', 'agent', 'extensions', 'righthand.ts')));
+  delete process.env.OMP_PROFILE;
+  process.env.PI_CODING_AGENT_DIR = path.join(base, 'custom-agent');
+  check('omp default mode honors PI_CODING_AGENT_DIR and retires its legacy extension',
+    ompManifest.skillsTarget({}) === path.join(base, 'custom-agent', 'skills') &&
+    ompManifest.legacyPaths({}).includes(path.join(base, 'custom-agent', 'extensions', 'righthand.ts')));
+  delete process.env.PI_CODING_AGENT_DIR;
   if (previousPiConfigDir === undefined) delete process.env.PI_CONFIG_DIR;
   else process.env.PI_CONFIG_DIR = previousPiConfigDir;
+  if (previousOmpProfile === undefined) delete process.env.OMP_PROFILE;
+  else process.env.OMP_PROFILE = previousOmpProfile;
+  if (previousPiProfile === undefined) delete process.env.PI_PROFILE;
+  else process.env.PI_PROFILE = previousPiProfile;
+  if (previousPiCodingAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+  else process.env.PI_CODING_AGENT_DIR = previousPiCodingAgentDir;
   check('omp skillsTarget defaults to ~/.omp/agent/skills',
     ompManifest.skillsTarget({}) === path.join(userHome, '.omp', 'agent', 'skills'));
   check('omp skillsTarget prefers explicit target options',
@@ -188,6 +210,12 @@ try {
   check('update omp re-syncs skills after the native upgrade',
     update.stdout.includes('skills: ') &&
     fs.existsSync(skillsRoot));
+
+  const skillTotal = fs.readdirSync(path.join(root, 'skills'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.')).length;
+  const doctorOmp = runCli(['doctor']);
+  check('doctor checks skills at the active omp target',
+    doctorOmp.stdout.includes(`skills installed (omp): ${skillTotal}/${skillTotal}`));
 
   fs.writeFileSync(listFixture, JSON.stringify({
     npm: [],

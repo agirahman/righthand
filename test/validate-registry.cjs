@@ -95,6 +95,7 @@ check('registry HARNESSES deep-equals expected four-entry shape', () => {
       label: 'OpenCode',
       pathCheck: ['opencode'],
       destBase: 'opencode',
+      legacyFiles: ['plugins/righthand-server.js', 'plugins/righthand-tui.js', 'plugins/righthand', 'plugins/righthand-profiles'],
       packageSpec: '@agirahman/righthand@latest',
     },
   };
@@ -139,7 +140,7 @@ check('SUPPORTED_DISPATCH_HARNESSES equals all four supported harnesses', () => 
 });
 
 check('each manifest hook that exists is a function', () => {
-  const hookNames = ['buildLaunch', 'skillsTarget', 'userProfilesDir', 'listInstalled', 'detectInstall', 'contributesAnySetup', 'statusInfo', 'doctorSetupLines', 'doctorModLines', 'strictData', 'updatePlan'];
+  const hookNames = ['buildLaunch', 'skillsTarget', 'legacyPaths', 'resolvePaths', 'userProfilesDir', 'listInstalled', 'detectInstall', 'contributesAnySetup', 'statusInfo', 'doctorSetupLines', 'doctorModLines', 'strictData', 'updatePlan'];
   for (const m of registry.listManifests()) {
     for (const name of hookNames) {
       if (Object.prototype.hasOwnProperty.call(m, name) && typeof m[name] !== 'function') {

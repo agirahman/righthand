@@ -17,7 +17,7 @@ const cli = path.join(root, 'bin', 'righthand.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'righthand-native-cli-'));
 const fakeBin = path.join(tmp, 'bin');
 const home = path.join(tmp, 'home');
-const ompConfigDir = path.join(tmp, 'omp-config');
+const ompConfigDir = path.join(home, 'omp-config');
 const opencodeConfigDir = path.join(tmp, 'opencode-config');
 const pkgDir = path.join(tmp, 'pi-package');
 const logFile = path.join(tmp, 'cli.log');
@@ -30,7 +30,8 @@ const env = {
   PATH: fakeBin + separator + (process.env.PATH || ''),
   USERPROFILE: home,
   HOME: home,
-  PI_CONFIG_DIR: ompConfigDir,
+  // OMP interprets PI_CONFIG_DIR as a folder name under the home directory.
+  PI_CONFIG_DIR: path.basename(ompConfigDir),
   OPENCODE_CONFIG_DIR: opencodeConfigDir,
   RH_NATIVE_LOG: logFile,
   RH_CMDC_LIST: cmdcListFixture,

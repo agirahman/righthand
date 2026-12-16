@@ -42,6 +42,17 @@ try {
     OPENCODE_CONFIG_DIR: configDir,
     RH_OPENCODE_LOG: logFile,
   };
+
+  // Seed a copy-era install under the config root; setup must retire every
+  // legacy entry with a .bak- backup so OpenCode does not load it twice.
+  const pluginDir = path.join(configDir, 'plugins');
+  fs.mkdirSync(path.join(pluginDir, 'righthand'), { recursive: true });
+  fs.writeFileSync(path.join(pluginDir, 'righthand', 'index.mjs'), '// stale legacy copy\n', 'utf8');
+  fs.writeFileSync(path.join(pluginDir, 'righthand-server.js'), '// stale legacy server\n', 'utf8');
+  fs.writeFileSync(path.join(pluginDir, 'righthand-tui.js'), '// stale legacy tui\n', 'utf8');
+  fs.mkdirSync(path.join(pluginDir, 'righthand-profiles'), { recursive: true });
+  fs.writeFileSync(path.join(pluginDir, 'righthand-profiles', 'middle.md'), '---\n---\n', 'utf8');
+
   const setup = run(['setup', 'opencode'], env);
   if (setup.status !== 0) throw new Error('setup failed: ' + setup.stderr + setup.stdout);
   let calls = fs.readFileSync(logFile, 'utf8').trim().split(/\r?\n/);
@@ -50,6 +61,16 @@ try {
   }
   if (!fs.existsSync(path.join(configDir, 'skills'))) {
     throw new Error('setup did not sync skills to OPENCODE_CONFIG_DIR');
+  }
+  const legacyNames = ['righthand-server.js', 'righthand-tui.js', 'righthand', 'righthand-profiles'];
+  const pluginEntries = fs.readdirSync(pluginDir);
+  for (const name of legacyNames) {
+    if (fs.existsSync(path.join(pluginDir, name))) {
+      throw new Error('setup did not retire legacy OpenCode entry: ' + name);
+    }
+    if (!pluginEntries.some((entry) => entry.startsWith(name + '.bak-'))) {
+      throw new Error('setup did not keep a .bak- backup for legacy OpenCode entry: ' + name);
+    }
   }
 
   const callCount = calls.length;
@@ -149,6 +170,48 @@ try {
   }
   calls = fs.readFileSync(logFile, 'utf8').trim().split(/\r?\n/);
   if (calls.length !== settledCount) throw new Error('update invoked OpenCode with unreadable configuration');
+
+  // Regression: OpenCode briefly reports a freshly installed plugin as not
+  // configured while its service loads. The CLI update retries that transient
+  // error instead of failing the whole righthand update.
+  if (process.platform === 'win32') {
+    fs.writeFileSync(path.join(fakeBin, 'opencode.cmd'),
+      '@echo off\r\n' +
+      '>>"%RH_OPENCODE_LOG%" echo %*\r\n' +
+      'if "%1"=="plugin" if "%2"=="update" (\r\n' +
+      '  if not exist "%RH_OPENCODE_FAIL_ONCE%" (\r\n' +
+      '    >"%RH_OPENCODE_FAIL_ONCE%" echo failed\r\n' +
+      '    echo Error: Plugin is not configured: %3 1>&2\r\n' +
+      '    exit /b 1\r\n' +
+      '  )\r\n' +
+      ')\r\n' +
+      'exit /b 0\r\n', 'utf8');
+  } else {
+    const executable = path.join(fakeBin, 'opencode');
+    fs.writeFileSync(executable,
+      '#!/bin/sh\n' +
+      'printf "%s\\n" "$*" >> "$RH_OPENCODE_LOG"\n' +
+      'if [ "$1" = "plugin" ] && [ "$2" = "update" ] && [ ! -f "$RH_OPENCODE_FAIL_ONCE" ]; then\n' +
+      '  echo failed > "$RH_OPENCODE_FAIL_ONCE"\n' +
+      '  echo "Error: Plugin is not configured: $3" >&2\n' +
+      '  exit 1\n' +
+      'fi\n' +
+      'exit 0\n', 'utf8');
+    fs.chmodSync(executable, 0o755);
+  }
+  fs.writeFileSync(path.join(configDir, 'opencode.json'),
+    JSON.stringify({ plugin: [packageSpec] }, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(logFile, '', 'utf8');
+  const retryEnv = { ...env, RH_OPENCODE_FAIL_ONCE: path.join(tmp, 'opencode-fail-once.flag') };
+  const retryUpdate = run(['update', 'opencode'], retryEnv);
+  calls = fs.readFileSync(logFile, 'utf8').trim().split(/\r?\n/).filter(Boolean);
+  const retryCalls = calls.filter((line) => line === 'plugin update ' + packageSpec);
+  if (retryUpdate.status !== 0 || !retryUpdate.stdout.includes('\u2713 updated')) {
+    throw new Error('update did not recover from a transient OpenCode plugin error: ' + retryUpdate.stdout + retryUpdate.stderr);
+  }
+  if (retryCalls.length !== 2 || !fs.existsSync(retryEnv.RH_OPENCODE_FAIL_ONCE)) {
+    throw new Error('update did not retry the transient OpenCode plugin error exactly once: ' + calls.join(' | '));
+  }
 
   console.log('ALL OpenCode CLI lifecycle checks passed.');
 } finally {

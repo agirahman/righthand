@@ -29,10 +29,9 @@ function resolveDestBase(h) {
   }
   if (h && h.destBase === 'home') return configBaseDir();
   if (h && h.destBase === 'omp') {
-    // OMP keeps its extension tree under $PI_CONFIG_DIR when that override
-    // is set, otherwise under ~/.omp.
-    if (process.env.PI_CONFIG_DIR) return process.env.PI_CONFIG_DIR;
-    return path.join(os.homedir(), '.omp');
+    // OMP treats $PI_CONFIG_DIR as a folder name under the home directory,
+    // falling back to ~/.omp; it is not an absolute base override.
+    return path.join(os.homedir(), process.env.PI_CONFIG_DIR || '.omp');
   }
   return process.cwd();
 }
@@ -60,8 +59,13 @@ function skillsOwnerManifest() {
 
 function resolveSkillTarget(harness, opts) {
   opts = opts || {};
-  // Preserve historical behaviour: ignores the harness argument and always
-  // resolves the skills-owning manifest's target.
+  // An explicit harness resolves its own skills target; without one, keep
+  // the historical owner fallback used by setup-time skill checks.
+  if (harness) {
+    const key = typeof harness === 'string' ? resolveHarness(harness) : harness;
+    const m = key ? registry.getManifest(key) : null;
+    if (m && typeof m.skillsTarget === 'function') return m.skillsTarget(opts);
+  }
   return skillsOwnerManifest().skillsTarget(opts);
 }
 
@@ -144,8 +148,9 @@ function syncSkills(harness, opts) {
 
 function checkSkills(opts) {
   opts = opts || {};
-  // Check the skills-owning manifest's target (reported by doctor today).
-  const targetRoot = resolveSkillTarget(null, opts);
+  // Check the requested harness's target, or the skills-owning manifest's
+  // target when no harness is named.
+  const targetRoot = resolveSkillTarget(opts.harness || null, opts);
   const names = listSkillNames();
   const missingOrStale = [];
   let installed = 0;
