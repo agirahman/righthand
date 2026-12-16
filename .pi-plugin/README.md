@@ -24,6 +24,8 @@ pi -e .pi-plugin/extensions/righthand.ts
 pi install npm:@agirahman/righthand
 ```
 
+Update it later with `pi update npm:@agirahman/righthand` (`righthand update pi` runs the same command).
+
 ### Option 3: Global extension
 Copy `.pi-plugin/extensions/righthand.ts` to `~/.pi/agent/extensions/righthand.ts`.
 

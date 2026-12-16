@@ -90,6 +90,45 @@ if (pkg) {
       console.log(`OK Mod entry: ${entry}`);
     }
   }
+
+  const expectedExports = {
+    '.': {
+      require: './dist/.commandcode-mod/mods/righthand.js',
+      default: './.opencode-plugin/plugins/righthand/index.mjs',
+    },
+    './tui': './.opencode-plugin/plugins/righthand/tui.mjs',
+  };
+  if (JSON.stringify(pkg.exports) !== JSON.stringify(expectedExports)) {
+    console.error('FAIL: [packaging] exports field mismatch: ' + JSON.stringify(pkg.exports));
+    failed++;
+  } else {
+    console.log('OK Exports: conditional root/tui map Command Code require and OpenCode .mjs bundles');
+    const targets = [expectedExports['.'].require, expectedExports['.'].default, expectedExports['./tui']];
+    for (const target of targets) {
+      const abs = path.resolve(root, target);
+      if (!abs.startsWith(root + path.sep)) {
+        console.error(`FAIL: [packaging] exports target escapes package root: ${target}`);
+        failed++;
+      } else if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+        console.error(`FAIL: [packaging] exports target does not resolve to a file: ${target}`);
+        failed++;
+      } else {
+        console.log(`OK Export target: ${target}`);
+      }
+    }
+  }
+  if (JSON.stringify(pkg.main) !== JSON.stringify('dist/.commandcode-mod/mods/righthand.js')) {
+    console.error(`FAIL: [packaging] main changed: ${pkg.main}`);
+    failed++;
+  }
+  if (pkg.type !== undefined) {
+    console.error('FAIL: [packaging] root "type" field must stay unset for conditional exports: ' + pkg.type);
+    failed++;
+  }
+  if (pkg.dependencies && Object.keys(pkg.dependencies).length > 0) {
+    console.error('FAIL: [packaging] runtime dependencies added: ' + JSON.stringify(pkg.dependencies));
+    failed++;
+  }
 }
 
 if (failed > 0) {

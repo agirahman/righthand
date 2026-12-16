@@ -109,6 +109,43 @@ function parsePiList(output) {
   return packages;
 }
 
+function parseOmpPluginList(output) {
+  // `omp plugin list --json` prints { npm: [...], marketplace: [...] }.
+  // Anything unparseable means "not detected", never "installed".
+  const text = String(output == null ? '' : output).trim();
+  if (text === '') return null;
+  let parsed;
+  try { parsed = JSON.parse(text); } catch { return null; }
+  return npmOmpPlugin(parsed) || marketplaceOmpPlugin(parsed);
+}
+
+// `@agirahman/righthand` installed the npm way: `omp plugin install <pkg>`.
+function npmOmpPlugin(parsed) {
+  const npm = Array.isArray(parsed.npm) ? parsed.npm : [];
+  const entry = npm.find((p) => p && p.name === '@agirahman/righthand');
+  if (!entry) return null;
+  return {
+    name: entry.name,
+    version: typeof entry.version === 'string' ? entry.version : null,
+    enabled: entry.enabled !== false,
+    source: 'npm',
+  };
+}
+
+// Legacy plugin-door install: marketplace id `righthand@<marketplace>`.
+function marketplaceOmpPlugin(parsed) {
+  const marketplace = Array.isArray(parsed.marketplace) ? parsed.marketplace : [];
+  const entry = marketplace.find((p) => p && p.id && p.id.slice(0, p.id.lastIndexOf('@')) === 'righthand');
+  if (!entry) return null;
+  const first = Array.isArray(entry.entries) ? entry.entries[0] : null;
+  return {
+    name: entry.id,
+    version: first && typeof first.version === 'string' ? first.version : null,
+    enabled: entry.disabled !== true,
+    source: 'marketplace',
+  };
+}
+
 function parseVersion(v) {
   if (typeof v !== 'string') return null;
   const m = v.trim().match(/^v?(\d+)\.(\d+)\.(\d+)/);
@@ -167,6 +204,7 @@ module.exports = {
   checkPersonaConfig: checkPersonaConfig,
   parseModsList: parseModsList,
   parsePiList: parsePiList,
+  parseOmpPluginList: parseOmpPluginList,
   compareVersions: compareVersions,
   collectStrictFailures: collectStrictFailures,
 };

@@ -62,7 +62,7 @@ function probe(ctx, opts) {
       version = p.version;
       parsed = true;
     }
-  } catch (e) {}
+  } catch {}
   const res = { parsed, installed, version };
   if (ctx.cache) ctx.cache[cacheKey] = res;
   return res;
@@ -95,11 +95,24 @@ function doctorModLines(ctx) {
   return [`  ${mark} mod: installed v${st.version}`];
 }
 
+function updatePlan(ctx) {
+  // `cmdc mods update` refreshes every configured package mod, which the
+  // maintainer accepted over a single-mod refresh. Gate on a strict probe:
+  // a mutating command should not run on unverified state (doctor's lenient
+  // nonzero-exit semantics stay diagnostic).
+  const st = probe(ctx, { lenient: false });
+  if (!st.parsed || !st.installed) {
+    return { skip: 'mod not installed. Run: righthand setup cmdc' };
+  }
+  return { argv: ['mods', 'update'], note: 'updates every configured mod' };
+}
+
 module.exports = {
   key: 'cmdc',
   type: 'spawn',
   bin: CMDC_BIN,
   args: ['mods', 'add', '-g', '@agirahman/righthand'],
+  packageSpec: '@agirahman/righthand',
   aliases: ['commandcode'],
   label: 'Command Code',
   pathCheck: [CMDC_BIN],
@@ -110,6 +123,7 @@ module.exports = {
   skillsTarget: skillsTarget,
   userProfilesDir: userProfilesDir,
   listInstalled: listInstalled,
+  updatePlan: updatePlan,
   probe: probe,
   statusInfo: statusInfo,
   doctorModLines: doctorModLines,

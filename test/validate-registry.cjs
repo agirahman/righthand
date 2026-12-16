@@ -65,6 +65,7 @@ check('registry HARNESSES deep-equals expected four-entry shape', () => {
       aliases: ['commandcode'],
       label: 'Command Code',
       pathCheck: [CMDC_BIN],
+      packageSpec: '@agirahman/righthand',
     },
     pi: {
       type: 'spawn',
@@ -73,30 +74,29 @@ check('registry HARNESSES deep-equals expected four-entry shape', () => {
       aliases: [],
       label: 'Pi Coding Agent',
       pathCheck: ['pi'],
+      packageSpec: 'npm:@agirahman/righthand',
     },
     omp: {
-      type: 'copy',
+      type: 'plugin',
+      bin: 'omp',
+      args: ['plugin', 'install', '@agirahman/righthand'],
       aliases: [],
       label: 'Oh-My-Pi (OMP)',
-      pathCheck: [],
+      pathCheck: ['omp'],
       destBase: 'omp',
-      files: [
-        { src: '.omp/extensions/righthand.ts', dest: 'agent/extensions/righthand.ts' },
-      ],
+      legacyFiles: ['agent/extensions/righthand.ts'],
+      packageSpec: '@agirahman/righthand',
     },
     opencode: {
-      type: 'copy',
+      type: 'plugin',
+      bin: 'opencode',
+      args: ['plugin', 'add', '@agirahman/righthand@latest'],
       aliases: [],
       label: 'OpenCode',
       pathCheck: ['opencode'],
-      destBase: 'home',
-      legacyFiles: [
-        'opencode/plugins/righthand-server.js',
-        'opencode/plugins/righthand-tui.js',
-      ],
-      files: [
-        { src: '.opencode-plugin/plugins/righthand', dest: 'opencode/plugins/righthand' },
-      ],
+      destBase: 'opencode',
+      legacyFiles: ['plugins/righthand-server.js', 'plugins/righthand-tui.js', 'plugins/righthand', 'plugins/righthand-profiles'],
+      packageSpec: '@agirahman/righthand@latest',
     },
   };
   if (!deepEqual(registry.HARNESSES, expected)) {
@@ -140,7 +140,7 @@ check('SUPPORTED_DISPATCH_HARNESSES equals all four supported harnesses', () => 
 });
 
 check('each manifest hook that exists is a function', () => {
-  const hookNames = ['buildLaunch', 'skillsTarget', 'userProfilesDir', 'listInstalled', 'detectInstall', 'contributesAnySetup', 'statusInfo', 'doctorSetupLines', 'doctorModLines', 'strictData'];
+  const hookNames = ['buildLaunch', 'skillsTarget', 'legacyPaths', 'resolvePaths', 'userProfilesDir', 'listInstalled', 'detectInstall', 'contributesAnySetup', 'statusInfo', 'doctorSetupLines', 'doctorModLines', 'strictData', 'updatePlan'];
   for (const m of registry.listManifests()) {
     for (const name of hookNames) {
       if (Object.prototype.hasOwnProperty.call(m, name) && typeof m[name] !== 'function') {
@@ -155,6 +155,10 @@ check('each manifest hook that exists is a function', () => {
   if (!cmdc || cmdc.dispatchable !== true) throw new Error('cmdc dispatchable flag missing');
   const pi = registry.getManifest('pi');
   if (!pi || typeof pi.detectInstall !== 'function') throw new Error('pi detectInstall missing');
+  for (const key of ['cmdc', 'pi', 'opencode']) {
+    const m = registry.getManifest(key);
+    if (!m || typeof m.updatePlan !== 'function') throw new Error(`${key} updatePlan missing`);
+  }
   for (const m of registry.listManifests()) {
     if (m.dispatchable === true && typeof m.buildLaunch !== 'function') {
       throw new Error(`dispatchable manifest ${m.key} has no buildLaunch hook`);

@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const MANIFEST_KEYS = ['key', 'type', 'bin', 'args', 'aliases', 'label', 'pathCheck', 'destBase', 'legacyFiles', 'files'];
+const MANIFEST_KEYS = ['key', 'type', 'bin', 'args', 'aliases', 'label', 'pathCheck', 'destBase', 'legacyFiles', 'files', 'packageSpec'];
 
 function loadRegistry(harnessRoot) {
   const root = harnessRoot || __dirname;

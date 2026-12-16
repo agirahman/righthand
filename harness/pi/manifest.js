@@ -66,17 +66,30 @@ function doctorSetupLines(ctx) {
   return { lines, anySetup: !!pi };
 }
 
+function updatePlan(ctx) {
+  const installed = detectInstall(ctx || {});
+  if (!installed) {
+    return { skip: 'package not installed. Run: righthand setup pi' };
+  }
+  return { argv: ['update', 'npm:@agirahman/righthand'] };
+}
+
 module.exports = {
   key: 'pi',
   type: 'spawn',
   bin: 'pi',
   args: ['install', 'npm:@agirahman/righthand'],
+  packageSpec: 'npm:@agirahman/righthand',
   aliases: [],
   label: 'Pi Coding Agent',
   pathCheck: ['pi'],
+  // Pi loads the skill tree declared in the package's pi.skills metadata;
+  // no separate copy is synced into the user's home tree.
+  skillsBundled: true,
   dispatchable: true,
   buildLaunch: piLaunch.buildLaunch,
   detectInstall: detectInstall,
+  updatePlan: updatePlan,
   statusInfo: statusInfo,
   doctorSetupLines: doctorSetupLines,
   strictLabel: 'pi package',

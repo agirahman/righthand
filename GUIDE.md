@@ -6,16 +6,20 @@ RightHand personas are portable skills. Each harness has its own install path. U
 
 | Route | Best for |
 |---|---|
-| Plugin door | Oh My Pi |
-| Pi package | Pi |
-| Native extension copy | Command Code, OpenCode |
+| Native plugin install | OpenCode (`righthand setup opencode`) |
+| Native plugin install | Oh My Pi (`righthand setup omp`) |
+| Native mod install | Command Code (`righthand setup cmdc`) |
+| Pi package | Pi (`righthand setup pi`) |
 | Git clone | Any harness that reads repo skills |
 
-## Plugin-door installs (Oh My Pi)
+## Native plugin installs
 
-- **Oh My Pi**: `omp plugin marketplace add agirahman/righthand`; `omp plugin install righthand@righthand`
+- **Oh My Pi**: `righthand setup omp` runs `omp plugin install @agirahman/righthand`; OMP loads the extension from the package's `omp.extensions` metadata. The older plugin-door route (`omp plugin marketplace add agirahman/righthand`; `omp plugin install righthand@righthand`) still works and is detected the same way.
+- **OpenCode**: `righthand setup opencode` runs `opencode plugin add @agirahman/righthand@latest`.
+- **Command Code**: `righthand setup cmdc` runs `cmdc mods add -g @agirahman/righthand`.
+- **Pi**: `righthand setup pi` runs `pi install npm:@agirahman/righthand`.
 
-Updates: use each harness's own update command or re-run install. Removal: use each harness's uninstall command.
+Updates: `righthand update <harness>` runs the harness's own native update command — `cmdc mods update` (refreshes every configured Command Code mod), `pi update npm:@agirahman/righthand`, `omp plugin upgrade @agirahman/righthand`, or `opencode plugin update <recorded target>` — and `righthand update all` does this for every native harness at once. A bare `righthand update` only re-syncs copy-based files. Removal: use each harness's uninstall command.
 
 ## Pi (package)
 
@@ -23,7 +27,7 @@ Updates: use each harness's own update command or re-run install. Removal: use e
 pi install npm:@agirahman/righthand
 ```
 
-Reads `pi.skills` from `package.json`. Update with `pi update --extensions`.
+Reads `pi.skills` from `package.json`. Update with `pi update npm:@agirahman/righthand` (`righthand update pi` runs the same).
 
 ## Shared-folder install
 
@@ -93,7 +97,7 @@ Readonly personas (palm, index, pinky, middle) cannot modify the project. The Co
 
 After install, list available skills (harness UI or CLI). You should see the capability modules under `skills/`.
 
-For Command Code, `righthand setup cmdc` and `righthand update cmdc` also sync the sixteen skills into `~/.commandcode/skills`, leaving any unrelated skill directory untouched.
+For Command Code, `righthand setup cmdc` and `righthand update cmdc` also sync the sixteen skills into `~/.commandcode/skills`, leaving any unrelated skill directory untouched. OMP and OpenCode `setup` and `update` sync the sixteen skills into their own active config trees, and Pi loads the skills bundled in its package.
 
 ## Artifact folders
 
@@ -105,7 +109,7 @@ Branch from a fresh `origin/main`, commit in small units, rebase before pushing,
 
 ## Troubleshooting
 
-`righthand doctor` checks harness availability, package health, the project persona config at `.righthand/persona.json`, the installed Command Code mod and its version, and the sixteen skills in `~/.commandcode/skills`. With `--strict`, the command exits 1 only for real health failures: an unparseable persona config, an unsupported harness in the config, missing or stale capability skills, or mod version drift. Informational lines such as a harness not set up here or a missing persona config do not fail strict. Config validation is intentionally not part of `npm test`, because `npm test` must never read or require user-owned data.
+`righthand doctor` checks harness availability, package health, the project persona config at `.righthand/persona.json`, the installed Command Code mod and its version, and the sixteen skills in each active harness tree (Command Code `~/.commandcode/skills`, the active OMP agent tree, the OpenCode config directory, and Pi's bundled package skills). With `--strict`, the command exits 1 only for real health failures: an unparseable persona config, an unsupported harness in the config, missing or stale capability skills, or mod version drift. Informational lines such as a harness not set up here or a missing persona config do not fail strict. Config validation is intentionally not part of `npm test`, because `npm test` must never read or require user-owned data.
 
 ## Known limitations
 

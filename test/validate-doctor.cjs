@@ -114,6 +114,38 @@ check('parsePiList unrelated and empty', () => {
   if (dc.parsePiList('').length !== 0) throw new Error('empty output');
 });
 
+// parseOmpPluginList
+check('parseOmpPluginList npm entry', () => {
+  const out = JSON.stringify({
+    npm: [{ name: '@agirahman/righthand', version: '1.4.2', enabled: true }],
+    marketplace: [],
+  });
+  const r = dc.parseOmpPluginList(out);
+  if (!r || r.name !== '@agirahman/righthand' || r.version !== '1.4.2' || r.enabled !== true || r.source !== 'npm') {
+    throw new Error('npm entry: ' + JSON.stringify(r));
+  }
+});
+check('parseOmpPluginList disabled npm entry stays detected but flagged', () => {
+  const r = dc.parseOmpPluginList(JSON.stringify({ npm: [{ name: '@agirahman/righthand', version: '1.4.2', enabled: false }], marketplace: [] }));
+  if (!r || r.enabled !== false) throw new Error('disabled flag lost: ' + JSON.stringify(r));
+});
+check('parseOmpPluginList marketplace entry', () => {
+  const out = JSON.stringify({
+    npm: [],
+    marketplace: [{ id: 'righthand@righthand', entries: [{ version: '1.4.2' }], scope: 'user' }],
+  });
+  const r = dc.parseOmpPluginList(out);
+  if (!r || r.source !== 'marketplace' || r.name !== 'righthand@righthand' || r.version !== '1.4.2') {
+    throw new Error('marketplace entry: ' + JSON.stringify(r));
+  }
+});
+check('parseOmpPluginList empty, unrelated, and malformed inputs are not detected', () => {
+  if (dc.parseOmpPluginList('') !== null) throw new Error('empty');
+  if (dc.parseOmpPluginList(JSON.stringify({ npm: [], marketplace: [] })) !== null) throw new Error('unrelated');
+  if (dc.parseOmpPluginList('{ not json') !== null) throw new Error('malformed');
+  if (dc.parseOmpPluginList(null) !== null) throw new Error('null');
+});
+
 // compareVersions
 check('compareVersions match', () => {
   if (dc.compareVersions('1.2.0', '1.2.0') !== 'match') throw new Error('match');
