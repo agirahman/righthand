@@ -85,6 +85,9 @@ try {
   writeFake('cmdc', process.platform === 'win32'
     ? 'if "%~1"=="mods" if "%~2"=="list" (if exist "%RH_CMDC_LIST%" type "%RH_CMDC_LIST%")\n'
     : cmdcDispatch);
+  // POSIX setup and update spawn CMDC_BIN (`cmd`), while listInstalled()
+  // probes `cmdc`; both names must point at the fake CLI.
+  if (process.platform !== 'win32') writeFake('cmd', cmdcDispatch);
 
   const piDispatch =
     'if [ "$1" = "list" ]; then\n' +
