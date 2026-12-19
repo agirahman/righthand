@@ -1,6 +1,6 @@
 # RightHand agent guide
 
-RightHand ships specialist personas, portable skills, and harness plugins for four coding harnesses: Command Code (`cmdc`), Pi (`pi`), Oh-My-Pi (`omp`), and OpenCode (`opencode`).
+RightHand ships specialist personas, portable skills, and harness plugins for five coding harnesses: Command Code (`cmdc`), Pi (`pi`), Oh-My-Pi (`omp`), OpenCode (`opencode`), and Codex CLI (`codex`).
 
 Read this file first. Open the matching document below before touching an area of the repo; do not load all of them by default.
 
@@ -11,7 +11,7 @@ Read this file first. Open the matching document below before touching an area o
 - Do not edit generated output or `node_modules/` by hand. Edit the source and regenerate it (see `docs/agent-rules/architecture.md`).
 - Before committing, run `npm test`, `npm run typecheck`, and `npm run build`. Every behavior change needs a test or reproducible verification evidence.
 - Development stops at an open pull request. Do not merge, close, or review-approve a PR, and do not bump versions, tag, publish, or create releases.
-- Only edit `profiles/<name>.md` as the persona source; keep harness extensions and shared code in sync across all four harnesses.
+- Only edit `profiles/<name>.md` as the persona source; keep harness extensions and shared code in sync across all five harnesses.
 
 ## Reference docs
 
