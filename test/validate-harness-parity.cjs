@@ -236,6 +236,20 @@ check('opencode launch passes a prompt through the run subcommand',
   JSON.stringify(opencodeManifest.buildLaunch('middle', { prompt: ' fix the slice ' }).args) ===
   JSON.stringify(['run', '--auto', 'fix the slice']));
 
+const codexManifest = registry.getManifest('codex');
+const codexBare = codexManifest.buildLaunch('middle', {});
+check('codex launch stays the interactive TUI when no model or prompt is forwarded',
+  codexBare.bin === 'codex' && codexBare.args.length === 0 &&
+  codexBare.env.RIGHTHAND_PERSONA === 'middle');
+check('codex launch keeps the TUI and forwards a model as argv flags',
+  JSON.stringify(codexManifest.buildLaunch('middle', { model: ' reflection/beam:free ' }).args) ===
+  JSON.stringify(['-m', 'reflection/beam:free']));
+check('codex launch switches to the exec subcommand when a prompt is forwarded',
+  JSON.stringify(codexManifest.buildLaunch('middle', { prompt: ' fix the slice ' }).args) ===
+  JSON.stringify(['exec', 'fix the slice']) &&
+  JSON.stringify(codexManifest.buildLaunch('middle', { model: 'm', prompt: ' fix the slice ' }).args) ===
+  JSON.stringify(['exec', '-m', 'm', 'fix the slice']));
+
 if (failed > 0) {
   console.error(`\nHarness parity validation FAILED with ${failed} errors.`);
   process.exit(1);

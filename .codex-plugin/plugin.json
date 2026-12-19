@@ -1,0 +1,40 @@
+{
+  "name": "righthand",
+  "version": "1.5.0",
+  "description": "RightHand: specialist agent personas and multi-agent orchestration for Herdr workspaces across coding harnesses. Codex CLI plugin: skills ship in the package, hooks inject the active persona and enforce the readonly guard.",
+  "author": {
+    "name": "agi",
+    "url": "https://github.com/agirahman"
+  },
+  "homepage": "https://github.com/agirahman/righthand",
+  "repository": "https://github.com/agirahman/righthand",
+  "license": "MIT",
+  "keywords": [
+    "righthand",
+    "personas",
+    "herdr",
+    "codex",
+    "skills",
+    "hooks",
+    "readonly-guard",
+    "multi-agent"
+  ],
+  "skills": "./skills/",
+  "hooks": "./hooks/codex-hooks.json",
+  "interface": {
+    "displayName": "RightHand",
+    "shortDescription": "Inject RightHand personas into Codex sessions; enforce the readonly guard on tool calls",
+    "longDescription": "RightHand ships specialist personas (guard, middle, pinky, thumb, palm) with a shared state engine. The plugin hooks inject the active persona prompt at session start and refuse readonly-guarded tool calls that would mutate files outside .righthand/ and the scratchpad. Skills are discovered from the package's skills/ tree.",
+    "developerName": "agi",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Work on this in the guard persona."
+    ],
+    "websiteURL": "https://github.com/agirahman/righthand"
+  }
+}
