@@ -205,6 +205,25 @@ check('launch codex thumb --print stays the bare TUI without a model', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+const AGY_MODEL = 'agy-probe-model';
+
+check('launch antigravity thumb --print forwards the antigravity model through --model', () => {
+  const dir = mkProject({ [PERSONA]: { harness: 'commandcode', model: CMDC_MODEL, models: { antigravity: AGY_MODEL } } });
+  try {
+    const out = launchPrint(dir, ['antigravity', PERSONA]);
+    if (out.includes(CMDC_MODEL)) throw new Error(`forwarded cmdc model: ${out}`);
+    if (out !== `agy --model ${AGY_MODEL}\nenv: RIGHTHAND_PERSONA=${PERSONA}`) throw new Error(out);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+check('launch antigravity thumb --print stays the bare TUI without a model', () => {
+  const dir = mkProject({ [PERSONA]: { harness: 'commandcode', model: CMDC_MODEL } });
+  try {
+    const out = launchPrint(dir, ['antigravity', PERSONA]);
+    if (out !== `agy\nenv: RIGHTHAND_PERSONA=${PERSONA}`) throw new Error(out);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 function launchRun(dir, args, extraEnv) {
   const env = Object.assign({}, process.env, extraEnv || {});
   delete env.RIGHTHAND_PERSONA;
@@ -216,8 +235,8 @@ function launchRun(dir, args, extraEnv) {
   });
 }
 
-function writeFakeCodex(binDir, stateOut) {
-  const script = path.join(binDir, 'fake-codex.js');
+function writeFakeBin(binDir, binary, stateOut) {
+  const script = path.join(binDir, `fake-${binary}.js`);
   fs.writeFileSync(script, [
     "const fs = require('node:fs');",
     "const path = require('node:path');",
@@ -227,9 +246,9 @@ function writeFakeCodex(binDir, stateOut) {
     'process.exit(0);',
   ].join('\n'), 'utf8');
   if (process.platform === 'win32') {
-    fs.writeFileSync(path.join(binDir, 'codex.cmd'), `@node "${script}" %*\r\n`, 'utf8');
+    fs.writeFileSync(path.join(binDir, `${binary}.cmd`), `@node "${script}" %*\r\n`, 'utf8');
   } else {
-    const shim = path.join(binDir, 'codex');
+    const shim = path.join(binDir, binary);
     fs.writeFileSync(shim, `#!/bin/sh\nexec node "${script}" "$@"\n`, 'utf8');
     fs.chmodSync(shim, 0o755);
   }
@@ -239,7 +258,7 @@ check('launch codex handoff writes active state for the child and leaves no stat
   const dir = mkProject(null);
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rh-fake-codex-'));
   const out = path.join(binDir, 'seen.txt');
-  writeFakeCodex(binDir, out);
+  writeFakeBin(binDir, 'codex', out);
   try {
     const r = launchRun(dir, ['codex', PERSONA], {
       PATH: binDir + path.delimiter + (process.env.PATH || ''),
@@ -262,9 +281,51 @@ check('launch codex handoff restores the previous active state on exit', () => {
   fs.writeFileSync(statePath, prior, 'utf8');
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rh-fake-codex-'));
   const out = path.join(binDir, 'seen.txt');
-  writeFakeCodex(binDir, out);
+  writeFakeBin(binDir, 'codex', out);
   try {
     const r = launchRun(dir, ['codex', PERSONA], {
+      PATH: binDir + path.delimiter + (process.env.PATH || ''),
+      RH_LAUNCH_STATE_OUT: out,
+    });
+    if (r.status !== 0) throw new Error(`exit ${r.status}: ${r.stderr || ''}`);
+    if (fs.readFileSync(out, 'utf8').trim() !== PERSONA) throw new Error('child did not see launch persona');
+    if (fs.readFileSync(statePath, 'utf8') !== prior) throw new Error('previous state was not restored');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(binDir, { recursive: true, force: true });
+  }
+});
+
+check('launch antigravity handoff writes active state for the child and leaves no state behind', () => {
+  const dir = mkProject(null);
+  const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rh-fake-agy-'));
+  const out = path.join(binDir, 'seen.txt');
+  writeFakeBin(binDir, 'agy', out);
+  try {
+    const r = launchRun(dir, ['antigravity', PERSONA], {
+      PATH: binDir + path.delimiter + (process.env.PATH || ''),
+      RH_LAUNCH_STATE_OUT: out,
+    });
+    if (r.status !== 0) throw new Error(`exit ${r.status}: ${r.stderr || ''}`);
+    if (fs.readFileSync(out, 'utf8').trim() !== PERSONA) throw new Error('child did not see launch persona');
+    if (fs.existsSync(path.join(dir, '.righthand'))) throw new Error('launch left .righthand state behind');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(binDir, { recursive: true, force: true });
+  }
+});
+
+check('launch antigravity handoff restores the previous active state on exit', () => {
+  const dir = mkProject(null);
+  const statePath = path.join(dir, '.righthand', 'state', 'active-persona.json');
+  fs.mkdirSync(path.dirname(statePath), { recursive: true });
+  const prior = JSON.stringify({ active: 'index', updatedAt: '2026-01-01T00:00:00.000Z' }) + '\n';
+  fs.writeFileSync(statePath, prior, 'utf8');
+  const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rh-fake-agy-'));
+  const out = path.join(binDir, 'seen.txt');
+  writeFakeBin(binDir, 'agy', out);
+  try {
+    const r = launchRun(dir, ['antigravity', PERSONA], {
       PATH: binDir + path.delimiter + (process.env.PATH || ''),
       RH_LAUNCH_STATE_OUT: out,
     });
