@@ -12,6 +12,9 @@ const SHIPPED_DIRS = [
   '.opencode-plugin',
   '.omp',
   '.codex-plugin',
+  '.antigravity-plugin',
+  'agents',
+  'assets',
   'hooks',
   'bin',
   'dist',
@@ -149,6 +152,21 @@ if (pkg) {
     failed++;
   }
 
+  // Antigravity installs the plugin directory as-is, so a stale
+  // `.antigravity-plugin/plugin.json` version misreports installed copies.
+  try {
+    const antigravityManifest = JSON.parse(fs.readFileSync(path.join(root, '.antigravity-plugin', 'plugin.json'), 'utf8'));
+    if (antigravityManifest.version !== pkg.version || antigravityManifest.name !== 'righthand') {
+      console.error(`FAIL: [packaging] Antigravity manifest version/name drift (package ${pkg.version}, plugin ${antigravityManifest.name} v${antigravityManifest.version})`);
+      failed++;
+    } else {
+      console.log('OK Antigravity manifest version matches package.json');
+    }
+  } catch (error) {
+    console.error(`FAIL: [packaging] unable to read Antigravity manifest: ${error.message}`);
+    failed++;
+  }
+
   // Codex discovers the plugin through the shipped `.codex-plugin/plugin.json`
   // (plus the marketplace root and the hook bundle), so those paths must stay
   // in `files` or a published package loses its Codex plugin surface.
@@ -160,6 +178,21 @@ if (pkg) {
     for (const entry of codexSurface) {
       if (files.indexOf(entry) === -1) {
         console.error(`FAIL: [packaging] package.json files missing Codex surface: ${entry}`);
+        failed++;
+      }
+    }
+  }
+
+  // Antigravity installs the directory as a plugin: manifest, hooks.json, the
+  // hook bundle (re-bundled by the installer into the plugin dir), and the
+  // discovered agents/skills assets must all ship.
+  const antigravitySurface = ['.antigravity-plugin', 'hooks.json', 'hooks', 'agents', 'skills', 'assets'];
+  if (antigravitySurface.every((entry) => files.indexOf(entry) !== -1)) {
+    console.log('OK Files: Antigravity manifest, hooks.json, hook bundle, agents, skills, and assets ship');
+  } else {
+    for (const entry of antigravitySurface) {
+      if (files.indexOf(entry) === -1) {
+        console.error(`FAIL: [packaging] package.json files missing Antigravity surface: ${entry}`);
         failed++;
       }
     }

@@ -199,8 +199,22 @@ Codex installs RightHand as a native plugin through its marketplace system; the 
 - **Update after npm upgrade**: `righthand update codex` (refreshes the marketplace — `codex plugin marketplace upgrade righthand` for git sources, remove-and-re-add for local sources — then reinstalls the plugin).
 - **Details**: See [`docs/agent-rules/harnesses.md`](./docs/agent-rules/harnesses.md) (Codex section).
 
-### 6. Cross-Harness Portable Skills (`skills/`)
-For the five supported harnesses (Command Code, Pi, Oh My Pi, OpenCode, Codex CLI):
+### 6. Antigravity (`agy`)
+Antigravity installs RightHand as a native plugin by copying the package into `~/.gemini/config/plugins/righthand`, where its skills and agents are discovered from the plugin root.
+
+- **Setup** (invokes Antigravity's native plugin installer; works from a git or npm-installed root):
+  ```bash
+  righthand setup antigravity
+  # Runs internally: agy plugin install <package root>
+  # then:            agy plugin enable righthand
+  ```
+- **Behavior**: The `SessionStart` hook injects the active persona prompt from `.righthand/state/active-persona.json` in the payload's cwd (`righthand switch` writes it persistently; `righthand launch antigravity <persona>` writes it for the session and restores it when `agy` exits), and the `PreToolUse` hook enforces the readonly guard for readonly personas, denying mutating tool calls outside `.righthand/` and the scratchpad. Antigravity fails open on unrecognized hook output, so unwired events stay silent; an unusable tool payload is denied explicitly only while a readonly persona is active.
+- **Skills and agents** ship in the package and are discovered from the installed plugin root (no separate sync step; they ride along with the plugin install).
+- **Update after npm upgrade**: `righthand update antigravity` (reinstalls over the live plugin copy, then re-asserts enable).
+- **Details**: See [`docs/agent-rules/harnesses.md`](./docs/agent-rules/harnesses.md) (Antigravity section).
+
+### 7. Cross-Harness Portable Skills (`skills/`)
+For the six supported harnesses (Command Code, Pi, Oh My Pi, OpenCode, Codex CLI, Antigravity):
 
 - Skills are available under `skills/<name>/SKILL.md` in two layers: the capability skills (`code-review`, `dispatch`, `verification`, and the rest) and the SDLC skills (`grill-me`, `write-a-prd`, `prd-to-issues`, `tdd`, `triage-issue`, `improve-codebase-architecture`).
 - Personas are defined in `profiles/<name>.md` and reference capabilities from their `skills:` field. A profile plus its skills must stay within the 400-line prompt budget enforced by `npm test`.
@@ -240,7 +254,7 @@ Helper scripts automate creating Herdr workspace tabs and provisioning ticket wo
 
 ### Per-persona dispatch model and harness
 
-Dispatch harness and model are resolved per persona from `<main checkout>/.righthand/persona.json` (optional, local only). Inspect with `righthand config [persona]`. All five supported harnesses are dispatch targets: `commandcode`, `pi`, `omp`, `opencode`, and `codex` (a codex launch runs the bare `codex` TUI, `codex -m <model>` when a model resolves, or `codex exec <prompt>` when a prompt is configured; the persona is handed to `SessionStart` through `.righthand/state/active-persona.json`, which a codex launch writes for the session and restores on exit because Codex strips custom env vars from hook processes). `righthand launch <harness> <persona>` pins one for a single launch without touching the file, and `righthand launch <persona> --print` shows the exact argv it would run. A persona entry may carry an optional `models` map keyed by dispatch harness (`{"thumb":{"harness":"commandcode","model":"<cmdc id>","models":{"pi":"<pi id>"}}}`); a launch pinned to a harness other than the configured one uses that harness's entry, or omits the model flag when none is present, and never forwards the configured harness's model cross-harness. The resolved model is passed through untouched, so it must be an id the target harness accepts; discover available ids with `cmdc --list-models`.
+Dispatch harness and model are resolved per persona from `<main checkout>/.righthand/persona.json` (optional, local only). Inspect with `righthand config [persona]`. All six supported harnesses are dispatch targets: `commandcode`, `pi`, `omp`, `opencode`, `codex`, and `antigravity` (a codex launch runs the bare `codex` TUI, `codex -m <model>` when a model resolves, or `codex exec <prompt>` when a prompt is configured; the persona is handed to `SessionStart` through `.righthand/state/active-persona.json`, which a codex launch writes for the session and restores on exit because Codex strips custom env vars from hook processes; an antigravity launch runs the bare `agy` TUI, adding `--model <model>` when a model resolves and `-p <prompt>` when a prompt is configured; the persona is not passed through `--agent` because Antigravity custom agents are subagent definitions that run read-only without a `tools` list, so the persona state file is written for the session and restored on exit for the host-spawned hooks instead). `righthand launch <harness> <persona>` pins one for a single launch without touching the file, and `righthand launch <persona> --print` shows the exact argv it would run. A persona entry may carry an optional `models` map keyed by dispatch harness (`{"thumb":{"harness":"commandcode","model":"<cmdc id>","models":{"pi":"<pi id>"}}}`); a launch pinned to a harness other than the configured one uses that harness's entry, or omits the model flag when none is present, and never forwards the configured harness's model cross-harness. The resolved model is passed through untouched, so it must be an id the target harness accepts; discover available ids with `cmdc --list-models`.
 
 ---
 

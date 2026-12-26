@@ -1593,7 +1593,8 @@ function readActivePersona(cwd: string): string | null {
   const legacyPath = join(cwd, '.righthand', 'active-persona.json');
   const path = existsSync(canonicalPath) ? canonicalPath : legacyPath;
   try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as PersistedPersonaState;
+    const raw = readFileSync(path, 'utf8');
+    const parsed = JSON.parse(raw.replace(/^\uFEFF/, '')) as PersistedPersonaState;
     if (parsed && (typeof parsed.active === 'string' || parsed.active === null)) {
       return typeof parsed.active === 'string' ? parsed.active.trim().toLowerCase() : null;
     }

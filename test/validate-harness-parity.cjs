@@ -124,6 +124,10 @@ try {
   check('atomic write leaves no temporary file',
     JSON.stringify(fs.readdirSync(stateDir).sort()) === JSON.stringify(['active-persona.json']));
 
+  fs.writeFileSync(canonicalPath, '\uFEFF' + JSON.stringify({ active: 'bom' }));
+  check('BOM-prefixed state file still parses', common.readActivePersona(base) === 'bom');
+  common.writeActivePersona(base, 'thumb');
+
   const previousPersonaEnv = process.env.RIGHTHAND_PERSONA;
   try {
     process.env.RIGHTHAND_PERSONA = '  EnvOverride  ';
