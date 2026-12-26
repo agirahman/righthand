@@ -82,6 +82,7 @@
     ".omp",
     ".codex-plugin",
     ".antigravity-plugin",
+    ".claude-plugin",
     "agents",
     "assets",
     "bin",

@@ -1,0 +1,15 @@
+{
+  "name": "righthand",
+  "description": "Claude Code local marketplace: ships the righthand plugin from the package root",
+  "owner": {
+    "name": "agi"
+  },
+  "plugins": [
+    {
+      "name": "righthand",
+      "source": ".",
+      "version": "1.5.0",
+      "description": "RightHand personas bundled as a Claude Code plugin with the shared readonly guard."
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "righthand",
+  "version": "1.5.0",
+  "description": "RightHand: specialist agent personas and multi-agent orchestration for Herdr workspaces across coding harnesses. Claude Code plugin: skills ship in the package, hooks inject the active persona and enforce the readonly guard.",
+  "author": {
+    "name": "agi",
+    "url": "https://github.com/agirahman"
+  },
+  "homepage": "https://github.com/agirahman/righthand",
+  "repository": "https://github.com/agirahman/righthand",
+  "license": "MIT",
+  "skills": "./skills/",
+  "hooks": {
+    "SessionStart": [
+      { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/claude-hooks.mjs", "session-start"] }
+    ],
+    "PreToolUse": [
+      { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/claude-hooks.mjs", "pre-tool-use"] }
+    ]
+  }
+}
