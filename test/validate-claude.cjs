@@ -216,11 +216,14 @@ check('.claude-plugin/plugin.json matches package.json and wires both hooks', ()
   const plugin = JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8'));
   assert.equal(plugin.name, 'righthand');
   assert.equal(plugin.version, pkg.version);
+  // settings.json shape: event -> matcher groups -> inner "hooks" handler
+  // array; each handler is a full command hook (type + command + args),
+  // not a bare {command, args} object.
   assert.deepEqual(plugin.hooks.SessionStart, [
-    { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/hooks/claude-hooks.mjs', 'session-start'] },
+    { hooks: [{ type: 'command', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/hooks/claude-hooks.mjs', 'session-start'] }] },
   ]);
   assert.deepEqual(plugin.hooks.PreToolUse, [
-    { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/hooks/claude-hooks.mjs', 'pre-tool-use'] },
+    { hooks: [{ type: 'command', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/hooks/claude-hooks.mjs', 'pre-tool-use'] }] },
   ]);
 });
 

@@ -12,10 +12,10 @@
   "skills": "./skills/",
   "hooks": {
     "SessionStart": [
-      { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/claude-hooks.mjs", "session-start"] }
+      { "hooks": [ { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/claude-hooks.mjs", "session-start"] } ] }
     ],
     "PreToolUse": [
-      { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/claude-hooks.mjs", "pre-tool-use"] }
+      { "hooks": [ { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/claude-hooks.mjs", "pre-tool-use"] } ] }
     ]
   }
 }
