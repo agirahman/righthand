@@ -13,6 +13,7 @@ const SHIPPED_DIRS = [
   '.omp',
   '.codex-plugin',
   '.antigravity-plugin',
+  '.claude-plugin',
   'agents',
   'assets',
   'hooks',
@@ -167,6 +168,24 @@ if (pkg) {
     failed++;
   }
 
+  // Claude Code installs the plugin through its own marketplace entry pinned
+  // to a cache directory, so a stale `.claude-plugin` plugin manifest or
+  // marketplace copy misreports installed sessions.
+  try {
+    const claudeManifest = JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8'));
+    const claudeMarketplace = JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin', 'marketplace.json'), 'utf8'));
+    const claudeEntry = Array.isArray(claudeMarketplace.plugins) && claudeMarketplace.plugins.find((p) => p.name === 'righthand');
+    if (claudeManifest.name !== 'righthand' || claudeManifest.version !== pkg.version || !claudeEntry || claudeEntry.version !== pkg.version) {
+      console.error(`FAIL: [packaging] Claude manifest/marketplace version drift (package ${pkg.version}, plugin ${claudeManifest.name} v${claudeManifest.version}, marketplace ${claudeEntry && claudeEntry.version})`);
+      failed++;
+    } else {
+      console.log('OK Claude manifest and marketplace versions match package.json');
+    }
+  } catch (error) {
+    console.error(`FAIL: [packaging] unable to read Claude manifest/marketplace: ${error.message}`);
+    failed++;
+  }
+
   // Codex discovers the plugin through the shipped `.codex-plugin/plugin.json`
   // (plus the marketplace root and the hook bundle), so those paths must stay
   // in `files` or a published package loses its Codex plugin surface.
@@ -193,6 +212,22 @@ if (pkg) {
     for (const entry of antigravitySurface) {
       if (files.indexOf(entry) === -1) {
         console.error(`FAIL: [packaging] package.json files missing Antigravity surface: ${entry}`);
+        failed++;
+      }
+    }
+  }
+
+  // Claude Code discovers the plugin through the shipped `.claude-plugin/`
+  // manifests (marketplace.json + plugin.json) and the hook bundle, so those
+  // paths must stay in `files` or a published package loses its Claude
+  // plugin surface.
+  const claudeSurface = ['.claude-plugin', 'hooks'];
+  if (claudeSurface.every((entry) => files.indexOf(entry) !== -1)) {
+    console.log('OK Files: Claude plugin manifests and hook bundle ship');
+  } else {
+    for (const entry of claudeSurface) {
+      if (files.indexOf(entry) === -1) {
+        console.error(`FAIL: [packaging] package.json files missing Claude surface: ${entry}`);
         failed++;
       }
     }

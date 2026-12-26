@@ -99,6 +99,7 @@ try {
   writeFake('omp', '');
   writeFake('opencode', '');
   writeFake('codex', '');
+  writeFake('claude', '');
 
   const invocations = () => fs.existsSync(logFile)
     ? fs.readFileSync(logFile, 'utf8').trim().split(/\r?\n/).filter((line) => line !== '')
@@ -279,6 +280,64 @@ try {
   }
 
   // ---------------------------------------------------------------------
+  // Claude Code: skip gate without settings, two-argv marketplace +
+  // plugin install, settings.json detection, and update argv order.
+  // ---------------------------------------------------------------------
+  const claudeConfigDir = path.join(tmp, 'claude-home');
+  fs.mkdirSync(claudeConfigDir, { recursive: true });
+  env.CLAUDE_CONFIG_DIR = claudeConfigDir;
+  const claudeConfigured = () => JSON.stringify({ enabledPlugins: { 'righthand@righthand': true } });
+  const claudeInstallCalls = () => invocations().filter((line) => line === 'plugin install righthand@righthand');
+  const marketAddCalls = () => invocations().filter((line) => line === `plugin marketplace add ${mktSource}`);
+
+  const beforeMissing = invocations().length;
+  const claudeMissing = run(['update', 'claude']);
+  if (claudeMissing.status !== 0 || !claudeMissing.stdout.includes('plugin not installed. Run: righthand setup claude')) {
+    throw new Error('claude update did not skip an unconfigured plugin: ' + claudeMissing.stdout);
+  }
+  if (invocations().length !== beforeMissing) {
+    throw new Error('claude update ran while the plugin was not configured: ' + invocations().slice(beforeMissing).join(' | '));
+  }
+
+  const marketAddsBefore = marketAddCalls().length;
+  const claudeSetup = run(['setup', 'claude']);
+  if (claudeSetup.status !== 0) throw new Error('claude setup failed: ' + claudeSetup.stdout + claudeSetup.stderr);
+  if (marketAddCalls().length !== marketAddsBefore + 1) {
+    throw new Error('claude setup did not register the local marketplace: ' + invocations().join(' | '));
+  }
+  if (claudeInstallCalls().length !== 1) {
+    throw new Error('claude setup did not install the plugin exactly once: ' + invocations().join(' | '));
+  }
+  if (!claudeSetup.stdout.includes('\u2713 installed via claude')) {
+    throw new Error('claude setup did not report the native install: ' + claudeSetup.stdout);
+  }
+
+  fs.writeFileSync(path.join(claudeConfigDir, 'settings.json'), claudeConfigured(), 'utf8');
+  const claudeStatus = run(['status']);
+  if (!claudeStatus.stdout.includes('claude: plugin installed')) {
+    throw new Error('status did not detect the claude plugin from settings: ' + claudeStatus.stdout);
+  }
+  const claudeDoctor = run(['doctor']);
+  if (!claudeDoctor.stdout.includes('claude      plugin installed')) {
+    throw new Error('doctor did not list the claude plugin setup: ' + claudeDoctor.stdout);
+  }
+
+  const marketRemovesBefore = invocations().filter((line) => line === 'plugin marketplace remove righthand').length;
+  const claudeUpdate = run(['update', 'claude']);
+  if (claudeUpdate.status !== 0 || !claudeUpdate.stdout.includes('\u2713 updated')) {
+    throw new Error('claude update did not complete: ' + claudeUpdate.stdout);
+  }
+  if (invocations().some((line) => line === 'plugin marketplace upgrade righthand')) {
+    throw new Error('claude update upgraded a local marketplace: ' + invocations().join(' | '));
+  }
+  if (invocations().filter((line) => line === 'plugin marketplace remove righthand').length !== marketRemovesBefore + 1) {
+    throw new Error('claude update did not refresh the local marketplace in place: ' + invocations().join(' | '));
+  }
+  if (claudeInstallCalls().length !== 2) {
+    throw new Error('claude update did not reinstall the plugin exactly once: ' + invocations().join(' | '));
+  }
+
+  // ---------------------------------------------------------------------
   // Bare `righthand update`: copy re-sync scope only. No native package
   // update command may run for harnesses the user did not name. The
   // fixtures below leave every native harness installed/configured so any
@@ -325,11 +384,17 @@ try {
   if (!exactlyOnce('plugin update @agirahman/righthand@2.0.0')) {
     throw new Error('update all did not use the recorded opencode target: ' + sinceAll.join(' | '));
   }
-  if (!exactlyOnce(`plugin marketplace add ${mktSource}`)) {
-    throw new Error('update all did not re-register the codex local marketplace exactly once: ' + sinceAll.join(' | '));
+  if (sinceAll.filter((line) => line === `plugin marketplace add ${mktSource}`).length !== 2) {
+    throw new Error('update all did not re-register the codex and claude local marketplaces exactly once each: ' + sinceAll.join(' | '));
   }
   if (!exactlyOnce('plugin add righthand@righthand')) {
     throw new Error('update all did not re-add the codex plugin exactly once: ' + sinceAll.join(' | '));
+  }
+  if (sinceAll.filter((line) => line === 'plugin marketplace remove righthand').length !== 2) {
+    throw new Error('update all did not refresh the codex and claude local marketplaces in place exactly once each: ' + sinceAll.join(' | '));
+  }
+  if (!exactlyOnce('plugin install righthand@righthand')) {
+    throw new Error('update all did not reinstall the claude plugin exactly once: ' + sinceAll.join(' | '));
   }
   if (!all.stdout.includes('plugin not installed. Run: righthand setup omp')) {
     throw new Error('update all did not skip the undetected omp plugin: ' + all.stdout);
