@@ -14,7 +14,7 @@ const SHIPPED_DIRS = [
   '.codex-plugin',
   '.antigravity-plugin',
   '.claude-plugin',
-  'agents',
+  'persona-prompts',
   'assets',
   'hooks',
   'bin',
@@ -204,10 +204,12 @@ if (pkg) {
 
   // Antigravity installs the directory as a plugin: manifest, hooks.json, the
   // hook bundle (re-bundled by the installer into the plugin dir), and the
-  // discovered agents/skills assets must all ship.
-  const antigravitySurface = ['.antigravity-plugin', 'hooks.json', 'hooks', 'agents', 'skills', 'assets'];
+  // discovered skills/assets must all ship. Root agents/ is deliberately absent:
+  // both Antigravity and Claude Code auto-discover it as subagent definitions,
+  // while RightHand personas are injected into the main session.
+  const antigravitySurface = ['.antigravity-plugin', 'hooks.json', 'hooks', 'skills', 'assets'];
   if (antigravitySurface.every((entry) => files.indexOf(entry) !== -1)) {
-    console.log('OK Files: Antigravity manifest, hooks.json, hook bundle, agents, skills, and assets ship');
+    console.log('OK Files: Antigravity manifest, hooks.json, hook bundle, skills, and assets ship');
   } else {
     for (const entry of antigravitySurface) {
       if (files.indexOf(entry) === -1) {
@@ -215,6 +217,14 @@ if (pkg) {
         failed++;
       }
     }
+  }
+  if (files.includes('agents') || fs.existsSync(path.join(root, 'agents'))) {
+    console.error('FAIL: [packaging] root agents/ is shipped/present and would be auto-discovered as subagents');
+    failed++;
+  }
+  if (files.indexOf('persona-prompts') === -1) {
+    console.error('FAIL: [packaging] package.json files missing generated persona-prompts');
+    failed++;
   }
 
   // Claude Code discovers the plugin through the shipped `.claude-plugin/`

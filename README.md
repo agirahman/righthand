@@ -200,7 +200,7 @@ Codex installs RightHand as a native plugin through its marketplace system; the 
 - **Details**: See [`docs/agent-rules/harnesses.md`](./docs/agent-rules/harnesses.md) (Codex section).
 
 ### 6. Antigravity (`agy`)
-Antigravity installs RightHand as a native plugin by copying the package into `~/.gemini/config/plugins/righthand`, where its skills and agents are discovered from the plugin root.
+Antigravity installs RightHand as a native plugin by copying the package into `~/.gemini/config/plugins/righthand`, where its skills are discovered from the plugin root and the active persona is injected into the main session rather than registered as a subagent.
 
 - **Setup** (invokes Antigravity's native plugin installer; works from a git or npm-installed root):
   ```bash
@@ -209,7 +209,7 @@ Antigravity installs RightHand as a native plugin by copying the package into `~
   # then:            agy plugin enable righthand
   ```
 - **Behavior**: The `SessionStart` hook injects the active persona prompt from `.righthand/state/active-persona.json` in the payload's cwd (`righthand switch` writes it persistently; `righthand launch antigravity <persona>` writes it for the session and restores it when `agy` exits), and the `PreToolUse` hook enforces the readonly guard for readonly personas, denying mutating tool calls outside `.righthand/` and the scratchpad. Antigravity fails open on unrecognized hook output, so unwired events stay silent; an unusable tool payload is denied explicitly only while a readonly persona is active.
-- **Skills and agents** ship in the package and are discovered from the installed plugin root (no separate sync step; they ride along with the plugin install).
+- **Skills** ship in the package and are discovered from the installed plugin root (no separate sync step; they ride along with the plugin install). The package ships no root `agents/` tree, so the personas stay in the main session instead of appearing as subagents.
 - **Update after npm upgrade**: `righthand update antigravity` (reinstalls over the live plugin copy, then re-asserts enable).
 - **Details**: See [`docs/agent-rules/harnesses.md`](./docs/agent-rules/harnesses.md) (Antigravity section).
 

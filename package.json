@@ -83,7 +83,7 @@
     ".codex-plugin",
     ".antigravity-plugin",
     ".claude-plugin",
-    "agents",
+    "persona-prompts",
     "assets",
     "bin",
     "profiles",

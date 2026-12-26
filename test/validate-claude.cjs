@@ -171,6 +171,30 @@ check('pre-tool-use denies a write under the readonly persona, allows a read-onl
   }
 });
 
+check('Claude Code does not auto-discover generated persona prompts as subagents', () => {
+  const plugin = JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8'));
+  assert.equal(plugin.agents, undefined, 'plugin manifest must not declare agents');
+  assert.equal(fs.existsSync(path.join(root, 'agents')), false, 'root agents/ would be discovered as subagent definitions');
+});
+
+check('pre-tool-use allows Claude read tools under the readonly persona', () => {
+  const dir = personaProject('middle');
+  try {
+    const calls = [
+      { tool_name: 'Read', tool_input: { file_path: 'src/file.ts' } },
+      { tool_name: 'Grep', tool_input: { pattern: 'file', path: 'src' } },
+      { tool_name: 'Glob', tool_input: { pattern: '**/*.ts' } },
+    ];
+    for (const payload of calls) {
+      const r = runHook('pre-tool-use', { cwd: dir, ...payload }, dir);
+      assert.equal(r.status, 0, `stderr: ${r.stderr}`);
+      assert.equal(r.stdout.trim(), '', `${payload.tool_name} must pass under readonly, got: ${r.stdout.trim()}`);
+    }
+  } finally {
+    rmDir(dir);
+  }
+});
+
 check('pre-tool-use allows the same write under the writer persona', () => {
   const dir = personaProject('thumb');
   try {

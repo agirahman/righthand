@@ -30,7 +30,7 @@ When adding or changing a persona:
 1. Edit or add `profiles/<name>.md` and validate its frontmatter and skill references.
 2. Add or update `skills/<name>/SKILL.md` only when the capability itself changes.
 3. If retiring a name, add the alias to both `harness/common/aliases.ts` and `bin/persona-aliases.js`.
-4. Run `npm run build:agents` to regenerate `agents/*.md` and `.commandcode-mod/profiles/*.md`.
+4. Run `npm run build:agents` to regenerate `persona-prompts/*.md` and `.commandcode-mod/profiles/*.md`. Never generate into root `agents/`: Claude Code and Antigravity auto-discover that tree as subagent definitions, while RightHand personas run in the main session.
 
 Installed harness copies are synchronized at runtime from `skills/` by `bin/harness.js` (`syncSkills`), which writes byte-identical files for manifests that declare a `skillsTarget` and leaves unrelated user skill directories untouched.
 
