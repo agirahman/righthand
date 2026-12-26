@@ -22,7 +22,7 @@ function loadRegistry(harnessRoot) {
   }
 
   // Preserve canonical order for console output compatibility.
-  const order = { cmdc: 0, pi: 1, omp: 2, opencode: 3 };
+  const order = { cmdc: 0, pi: 1, omp: 2, opencode: 3, codex: 4 };
   manifests.sort((a, b) => {
     const ai = Object.prototype.hasOwnProperty.call(order, a.key) ? order[a.key] : 99;
     const bi = Object.prototype.hasOwnProperty.call(order, b.key) ? order[b.key] : 99;

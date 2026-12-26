@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { readState, writeState } = require('./state');
+const { readState, writeState, getStateFile } = require('./state');
 const { resolvePersonaName } = require('./persona-aliases');
 const { readConfig, resolvePersona, formatResolution, ConfigError, SUPPORTED_DISPATCH_HARNESSES } = require('./persona-config');
 const { formatCommand } = require('./launch');
@@ -279,7 +279,7 @@ Dispatch Commands:
   launch [harness] <persona> Launch an agent for a persona [--cwd <dir>] [--print]
   council [flags]       Multi-model council: review a diff, one-screen report
 
-Harnesses: cmdc (commandcode), pi, omp, opencode
+Harnesses: cmdc (commandcode), pi, omp, opencode, codex
 
 Flags:
   -v, --version            Print version
@@ -545,19 +545,53 @@ function cmdLaunch(personaName, opts) {
     process.exit(0);
   }
 
+  // Codex hook processes do not inherit RIGHTHAND_PERSONA, so a codex launch
+  // hands the persona off through the state file the SessionStart/PreToolUse
+  // hook already reads, then restores the previous file when the child exits.
+  const handoffState = launchManifest.launchWritesState === true;
+  const stateFile = getStateFile(targetCwd);
+  let previousState = null;
+  if (handoffState) {
+    try { previousState = fs.readFileSync(stateFile, 'utf8'); } catch { previousState = null; }
+    try {
+      writeState({ active: personaName, updatedAt: new Date().toISOString() }, targetCwd);
+    } catch (e) {
+      console.error(`Error: unable to write launch persona state: ${e.message}`);
+    }
+  }
+  const restoreLaunchState = () => {
+    if (!handoffState) return;
+    try {
+      if (previousState !== null) {
+        fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+        fs.writeFileSync(stateFile, previousState);
+        return;
+      }
+      if (fs.existsSync(stateFile)) fs.unlinkSync(stateFile);
+      for (const dir of [path.dirname(stateFile), path.dirname(path.dirname(stateFile))]) {
+        try {
+          if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+        } catch {}
+      }
+    } catch {}
+  };
+
   const { spawn } = require('child_process');
   let child;
   try {
     child = spawn(bin, args, { cwd: targetCwd, stdio: 'inherit', shell: IS_WIN, env: Object.assign({}, process.env, launchEnv) });
   } catch (e) {
+    restoreLaunchState();
     console.error(`Error: unable to spawn ${bin}: ${e.message}`);
     process.exit(1);
   }
   child.on('error', (err) => {
+    restoreLaunchState();
     console.error(`Error: unable to spawn ${bin}: ${err.message}`);
     process.exit(1);
   });
   child.on('exit', (code) => {
+    restoreLaunchState();
     process.exit(code == null ? 1 : code);
   });
 }
@@ -677,25 +711,38 @@ function cmdSetup(target, opts) {
     console.log(`\n[${h.label}]`);
 
     if (h.type === 'spawn' || h.type === 'plugin') {
-      const args = h.args;
+      const m = getHarnessManifest(key);
+      // A manifest may own a multi-step install (Codex registers the
+      // marketplace before adding the plugin from it); without the hook the
+      // single install argv is the plan.
+      const plan = m && typeof m.setupPlan === 'function' ? m.setupPlan(harnessContext()) : null;
+      const argvs = plan && Array.isArray(plan.argvs) && plan.argvs.length > 0 ? plan.argvs : [h.args];
       if (!isInPath(h.bin)) {
         console.log(`  ✗ "${h.bin}" not found in PATH — install ${h.label} first`);
         continue;
       }
       if (dryRun) {
-        console.log(`  → (dry run) ${h.bin} ${args.join(' ')}`);
+        for (const args of argvs) {
+          console.log(`  → (dry run) ${h.bin} ${args.join(' ')}`);
+        }
         retireLegacyFiles(key, dryRun);
       } else {
-        console.log(`  → running: ${h.bin} ${args.join(' ')}`);
-        const r = spawnHarnessCli(h.bin, args, { stdio: 'inherit' });
-        if (r.status === 0) {
+        let installed = true;
+        for (const args of argvs) {
+          console.log(`  → running: ${h.bin} ${args.join(' ')}`);
+          const r = spawnHarnessCli(h.bin, args, { stdio: 'inherit' });
+          if (r.status !== 0) {
+            console.log(`  ✗ install failed (exit ${r.status})`);
+            installed = false;
+            break;
+          }
+        }
+        if (installed) {
           console.log(`  ✓ installed via ${h.bin}`);
           // Retire stale copy-era files only after the native install
           // succeeded, so a missing or failing harness CLI never strands
           // the old extension behind a .bak- backup.
           retireLegacyFiles(key, dryRun);
-        } else {
-          console.log(`  ✗ install failed (exit ${r.status})`);
         }
       }
       runHarnessSkillsAndProfileCleanup(key, dryRun);
@@ -744,7 +791,10 @@ function runNativeUpdate(key, dryRun) {
   const h = HARNESSES[key];
   const m = getHarnessManifest(key);
   const plan = m && typeof m.updatePlan === 'function' ? m.updatePlan(harnessContext()) : null;
-  const argv = plan ? plan.argv : h.args;
+  // Multi-argv plans (Codex: refresh the marketplace, then re-add the
+  // plugin) fall back to the single install argv when the manifest declares
+  // nothing.
+  const argvs = plan ? (Array.isArray(plan.argvs) && plan.argvs.length > 0 ? plan.argvs : [plan.argv]) : [h.args];
   console.log(plan ? `\n[${h.label}]` : `\n[${h.label}] — updating via package manager`);
   if (plan && plan.skip) {
     console.log('  ' + plan.skip);
@@ -755,27 +805,39 @@ function runNativeUpdate(key, dryRun) {
     return;
   }
   if (dryRun) {
-    console.log(`  → (dry run) ${h.bin} ${argv.join(' ')}`);
+    for (const argv of argvs) {
+      console.log(`  → (dry run) ${h.bin} ${argv.join(' ')}`);
+    }
   } else {
     const retryOn = plan && plan.retryOn;
-    let r;
-    if (retryOn) {
-      // Buffer output so a transient host error (for example OpenCode still
-      // loading a fresh plugin) retries instead of printing noise to the user.
-      for (let attempt = 0; ; attempt++) {
-        r = spawnHarnessCli(h.bin, argv, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-        const output = `${r.stdout || ''}${r.stderr || ''}`;
-        const retryable = (r.status !== 0 || r.error) && output.indexOf(retryOn) !== -1;
-        if (!retryable || attempt >= NATIVE_UPDATE_RETRY_DELAYS_MS.length) break;
-        sleepSync(NATIVE_UPDATE_RETRY_DELAYS_MS[attempt]);
+    let failed = null;
+    for (const argv of argvs) {
+      let r;
+      if (retryOn) {
+        // Buffer output so a transient host error (for example OpenCode still
+        // loading a fresh plugin) retries instead of printing noise to the user.
+        for (let attempt = 0; ; attempt++) {
+          r = spawnHarnessCli(h.bin, argv, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+          const output = `${r.stdout || ''}${r.stderr || ''}`;
+          const retryable = (r.status !== 0 || r.error) && output.indexOf(retryOn) !== -1;
+          if (!retryable || attempt >= NATIVE_UPDATE_RETRY_DELAYS_MS.length) break;
+          sleepSync(NATIVE_UPDATE_RETRY_DELAYS_MS[attempt]);
+        }
+        if (r.stdout) process.stdout.write(r.stdout);
+        if (r.stderr) process.stderr.write(r.stderr);
+      } else {
+        r = spawnHarnessCli(h.bin, argv, { stdio: 'inherit' });
       }
-      if (r.stdout) process.stdout.write(r.stdout);
-      if (r.stderr) process.stderr.write(r.stderr);
-    } else {
-      r = spawnHarnessCli(h.bin, argv, { stdio: 'inherit' });
+      if (r.error) {
+        failed = r.error.message;
+        break;
+      }
+      if (r.status !== 0) {
+        failed = r.status;
+        break;
+      }
     }
-    const detail = r.error ? r.error.message : r.status;
-    console.log(r.status === 0 ? '  ✓ updated' : `  ✗ update failed (exit ${detail})`);
+    console.log(failed === null ? '  ✓ updated' : `  ✗ update failed (exit ${failed})`);
   }
   runHarnessSkillsAndProfileCleanup(key, dryRun);
 }

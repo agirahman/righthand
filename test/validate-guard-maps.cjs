@@ -9,6 +9,7 @@ const maps = {
   omp: require(path.join(root, 'dist', 'harness', 'omp', 'guard-map.js')).ompGuardMap,
   opencode: require(path.join(root, 'dist', 'harness', 'opencode', 'guard-map.js')).openCodeGuardMap,
   pi: require(path.join(root, 'dist', 'harness', 'pi', 'guard-map.js')).piGuardMap,
+  codex: require(path.join(root, 'dist', 'harness', 'codex', 'guard-map.js')).codexGuardMap,
 };
 
 for (const [name, map] of Object.entries(maps)) {

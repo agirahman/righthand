@@ -66,6 +66,7 @@ const CMDC_MODEL = '9router-bili/cmc/deepseek/deepseek-v4.1-flash';
 const PI_MODEL = '9router/agness/agnes-2.5-flash';
 const OMP_MODEL = 'omp-probe-model';
 const OC_MODEL = 'probe-prov/oc-probe-model';
+const CODEX_MODEL = 'codex-probe-model';
 
 check('CLI-level checks derive the bin from launch.CMDC_BIN', () => {
   if (launch.CMDC_BIN !== 'cmdc' && launch.CMDC_BIN !== 'cmd') {
@@ -185,6 +186,107 @@ check('launch opencode thumb --print stays the bare TUI without a model', () => 
     if (out.includes('run')) throw new Error(`unexpected run subcommand: ${out}`);
     if (out !== `opencode\nenv: RIGHTHAND_PERSONA=${PERSONA}`) throw new Error(out);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+check('launch codex thumb --print forwards the codex model through -m', () => {
+  const dir = mkProject({ [PERSONA]: { harness: 'commandcode', model: CMDC_MODEL, models: { codex: CODEX_MODEL } } });
+  try {
+    const out = launchPrint(dir, ['codex', PERSONA]);
+    if (out.includes(CMDC_MODEL)) throw new Error(`forwarded cmdc model: ${out}`);
+    if (out !== `codex -m ${CODEX_MODEL}\nenv: RIGHTHAND_PERSONA=${PERSONA}`) throw new Error(out);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+check('launch codex thumb --print stays the bare TUI without a model', () => {
+  const dir = mkProject({ [PERSONA]: { harness: 'commandcode', model: CMDC_MODEL } });
+  try {
+    const out = launchPrint(dir, ['codex', PERSONA]);
+    if (out !== `codex\nenv: RIGHTHAND_PERSONA=${PERSONA}`) throw new Error(out);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+function launchRun(dir, args, extraEnv) {
+  const env = Object.assign({}, process.env, extraEnv || {});
+  delete env.RIGHTHAND_PERSONA;
+  return spawnSync(process.execPath, [path.join(root, 'bin', 'righthand.js'), 'launch', ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout: 60000,
+    env,
+  });
+}
+
+function writeFakeCodex(binDir, stateOut) {
+  const script = path.join(binDir, 'fake-codex.js');
+  fs.writeFileSync(script, [
+    "const fs = require('node:fs');",
+    "const path = require('node:path');",
+    "const state = path.join(process.cwd(), '.righthand', 'state', 'active-persona.json');",
+    "const active = fs.existsSync(state) ? JSON.parse(fs.readFileSync(state, 'utf8')).active : null;",
+    "fs.writeFileSync(process.env.RH_LAUNCH_STATE_OUT, String(active));",
+    'process.exit(0);',
+  ].join('\n'), 'utf8');
+  if (process.platform === 'win32') {
+    fs.writeFileSync(path.join(binDir, 'codex.cmd'), `@node "${script}" %*\r\n`, 'utf8');
+  } else {
+    const shim = path.join(binDir, 'codex');
+    fs.writeFileSync(shim, `#!/bin/sh\nexec node "${script}" "$@"\n`, 'utf8');
+    fs.chmodSync(shim, 0o755);
+  }
+}
+
+check('launch codex handoff writes active state for the child and leaves no state behind', () => {
+  const dir = mkProject(null);
+  const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rh-fake-codex-'));
+  const out = path.join(binDir, 'seen.txt');
+  writeFakeCodex(binDir, out);
+  try {
+    const r = launchRun(dir, ['codex', PERSONA], {
+      PATH: binDir + path.delimiter + (process.env.PATH || ''),
+      RH_LAUNCH_STATE_OUT: out,
+    });
+    if (r.status !== 0) throw new Error(`exit ${r.status}: ${r.stderr || ''}`);
+    if (fs.readFileSync(out, 'utf8').trim() !== PERSONA) throw new Error('child did not see launch persona');
+    if (fs.existsSync(path.join(dir, '.righthand'))) throw new Error('launch left .righthand state behind');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(binDir, { recursive: true, force: true });
+  }
+});
+
+check('launch codex handoff restores the previous active state on exit', () => {
+  const dir = mkProject(null);
+  const statePath = path.join(dir, '.righthand', 'state', 'active-persona.json');
+  fs.mkdirSync(path.dirname(statePath), { recursive: true });
+  const prior = JSON.stringify({ active: 'index', updatedAt: '2026-01-01T00:00:00.000Z' }) + '\n';
+  fs.writeFileSync(statePath, prior, 'utf8');
+  const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rh-fake-codex-'));
+  const out = path.join(binDir, 'seen.txt');
+  writeFakeCodex(binDir, out);
+  try {
+    const r = launchRun(dir, ['codex', PERSONA], {
+      PATH: binDir + path.delimiter + (process.env.PATH || ''),
+      RH_LAUNCH_STATE_OUT: out,
+    });
+    if (r.status !== 0) throw new Error(`exit ${r.status}: ${r.stderr || ''}`);
+    if (fs.readFileSync(out, 'utf8').trim() !== PERSONA) throw new Error('child did not see launch persona');
+    if (fs.readFileSync(statePath, 'utf8') !== prior) throw new Error('previous state was not restored');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(binDir, { recursive: true, force: true });
+  }
+});
+
+check('Codex hook config has no commandWindows override', () => {
+  const hooksPath = path.join(root, 'hooks', 'codex-hooks.json');
+  const cfg = JSON.parse(fs.readFileSync(hooksPath, 'utf8'));
+  for (const [event, groups] of Object.entries(cfg.hooks || {})) {
+    for (const group of groups) {
+      for (const hook of group.hooks || []) {
+        if ('commandWindows' in hook) throw new Error(`${event} hook still sets commandWindows`);
+      }
+    }
+  }
 });
 
 check('BITE PROOF: cross-harness check fails when the models entry is dropped', () => {

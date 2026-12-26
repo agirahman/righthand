@@ -98,6 +98,7 @@ try {
     : piDispatch);
   writeFake('omp', '');
   writeFake('opencode', '');
+  writeFake('codex', '');
 
   const invocations = () => fs.existsSync(logFile)
     ? fs.readFileSync(logFile, 'utf8').trim().split(/\r?\n/).filter((line) => line !== '')
@@ -216,6 +217,68 @@ try {
   }
 
   // ---------------------------------------------------------------------
+  // Codex: skip gate without config, two-argv marketplace + plugin
+  // install, TOML config detection, and update argv order.
+  // ---------------------------------------------------------------------
+  const codexConfigDir = path.join(tmp, 'codex-home');
+  fs.mkdirSync(codexConfigDir, { recursive: true });
+  env.CODEX_HOME = codexConfigDir;
+  // The marketplace source is the package root the manifest ships inside of,
+  // not the test's temp dir: `codex plugin marketplace add <repoRoot>`.
+  const mktSource = path.join(root, 'harness', 'codex', '..', '..');
+  const codexConfigured = () =>
+    '[marketplaces.righthand]\n' +
+    'source_type = "local"\n' +
+    "source = '" + mktSource + "'\n\n" +
+    '[plugins."righthand@righthand"]\n' +
+    'enabled = true\n';
+  const pluginAddCalls = () => invocations().filter((line) => line === 'plugin add righthand@righthand');
+
+  const codexMissing = run(['update', 'codex']);
+  if (codexMissing.status !== 0 || !codexMissing.stdout.includes('plugin not installed. Run: righthand setup codex')) {
+    throw new Error('codex update did not skip an unconfigured plugin: ' + codexMissing.stdout);
+  }
+  const codexArgv = (line) =>
+    line === `plugin marketplace add ${mktSource}` || line === 'plugin add righthand@righthand';
+  if (invocations().some(codexArgv)) {
+    throw new Error('codex update ran while the plugin was not configured: ' + invocations().join(' | '));
+  }
+
+  const codexSetup = run(['setup', 'codex']);
+  if (codexSetup.status !== 0) throw new Error('codex setup failed: ' + codexSetup.stdout + codexSetup.stderr);
+  if (!invocations().some((line) => line === `plugin marketplace add ${mktSource}`)) {
+    throw new Error('codex setup did not register the local marketplace: ' + invocations().join(' | '));
+  }
+  if (pluginAddCalls().length !== 1) {
+    throw new Error('codex setup did not add the plugin exactly once: ' + invocations().join(' | '));
+  }
+  if (!codexSetup.stdout.includes('\u2713 installed via codex')) {
+    throw new Error('codex setup did not report the native install: ' + codexSetup.stdout);
+  }
+
+  fs.writeFileSync(path.join(codexConfigDir, 'config.toml'), codexConfigured(), 'utf8');
+  const codexStatus = run(['status']);
+  if (!codexStatus.stdout.includes('codex: plugin installed')) {
+    throw new Error('status did not detect the codex plugin from config: ' + codexStatus.stdout);
+  }
+  const codexDoctor = run(['doctor']);
+  if (!codexDoctor.stdout.includes('codex      plugin installed')) {
+    throw new Error('doctor did not list the codex plugin setup: ' + codexDoctor.stdout);
+  }
+
+  const codexUpdate = run(['update', 'codex']);
+  if (codexUpdate.status !== 0 || !codexUpdate.stdout.includes('\u2713 updated')) {
+    throw new Error('codex update did not complete: ' + codexUpdate.stdout);
+  }
+  const sinceMarketplace = callsSince(`plugin marketplace add ${mktSource}`);
+  if (sinceMarketplace.some((line) => line === 'plugin marketplace upgrade righthand')) {
+    throw new Error('codex update upgraded a local marketplace: ' + sinceMarketplace.join(' | '));
+  }
+  if (pluginAddCalls().length !== 2) {
+    throw new Error('codex update must re-add the plugin exactly once: ' + invocations().join(' | '));
+  }
+
+  // ---------------------------------------------------------------------
   // Bare `righthand update`: copy re-sync scope only. No native package
   // update command may run for harnesses the user did not name. The
   // fixtures below leave every native harness installed/configured so any
@@ -231,6 +294,7 @@ try {
     '    ' + pkgDir,
   ].join('\n') + '\n', 'utf8');
   fs.writeFileSync(path.join(opencodeConfigDir, 'opencode.json'), opencodeV2, 'utf8');
+  fs.writeFileSync(path.join(codexConfigDir, 'config.toml'), codexConfigured(), 'utf8');
   fs.mkdirSync(path.join(ompConfigDir, 'agent', 'skills'), { recursive: true });
   fs.writeFileSync(path.join(ompConfigDir, 'agent', 'skills', 'keep.txt'), 'keep', 'utf8');
   const totalBefore = invocations().length;
@@ -260,6 +324,12 @@ try {
   }
   if (!exactlyOnce('plugin update @agirahman/righthand@2.0.0')) {
     throw new Error('update all did not use the recorded opencode target: ' + sinceAll.join(' | '));
+  }
+  if (!exactlyOnce(`plugin marketplace add ${mktSource}`)) {
+    throw new Error('update all did not re-register the codex local marketplace exactly once: ' + sinceAll.join(' | '));
+  }
+  if (!exactlyOnce('plugin add righthand@righthand')) {
+    throw new Error('update all did not re-add the codex plugin exactly once: ' + sinceAll.join(' | '));
   }
   if (!all.stdout.includes('plugin not installed. Run: righthand setup omp')) {
     throw new Error('update all did not skip the undetected omp plugin: ' + all.stdout);

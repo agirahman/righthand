@@ -76,6 +76,19 @@ check('malformed JSON', () => {
   } finally { rmTmp(d); }
 });
 
+// 4b. codex is a supported dispatch harness
+check('codex dispatch harness is supported', () => {
+  const d = mkTmp();
+  try {
+    const dir = path.join(d, '.righthand');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'persona.json'), JSON.stringify({ personas: { backend: { harness: 'codex' } } }));
+    const r = dc.checkPersonaConfig(d);
+    if (r.status !== 'ok') throw new Error('status ' + r.status);
+    if (r.unsupportedHarnesses.length !== 0) throw new Error('codex flagged unsupported: ' + JSON.stringify(r.unsupportedHarnesses));
+  } finally { rmTmp(d); }
+});
+
 // parseModsList
 check('parseModsList real list', () => {
   const out = 'Mods (1)\n  righthand  v1.3.0  · user · from npm:@agirahman/righthand\n';

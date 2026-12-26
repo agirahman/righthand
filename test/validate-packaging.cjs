@@ -11,6 +11,8 @@ const SHIPPED_DIRS = [
   '.pi-plugin',
   '.opencode-plugin',
   '.omp',
+  '.codex-plugin',
+  'hooks',
   'bin',
   'dist',
   'profiles',
@@ -128,6 +130,39 @@ if (pkg) {
   if (pkg.dependencies && Object.keys(pkg.dependencies).length > 0) {
     console.error('FAIL: [packaging] runtime dependencies added: ' + JSON.stringify(pkg.dependencies));
     failed++;
+  }
+
+  // A Codex plugin install pins its cache directory by manifest version, so a
+  // stale `.codex-plugin/plugin.json` or marketplace entry misreports installs.
+  try {
+    const codexManifest = JSON.parse(fs.readFileSync(path.join(root, '.codex-plugin', 'plugin.json'), 'utf8'));
+    const marketplace = JSON.parse(fs.readFileSync(path.join(root, '.agents', 'plugins', 'marketplace.json'), 'utf8'));
+    const marketplaceEntry = Array.isArray(marketplace.plugins) && marketplace.plugins.find((p) => p.name === 'righthand');
+    if (codexManifest.version !== pkg.version || !marketplaceEntry || marketplaceEntry.version !== pkg.version) {
+      console.error(`FAIL: [packaging] Codex manifest/marketplace version drift (package ${pkg.version}, plugin ${codexManifest.version}, marketplace ${marketplaceEntry && marketplaceEntry.version})`);
+      failed++;
+    } else {
+      console.log('OK Codex manifest and marketplace versions match package.json');
+    }
+  } catch (error) {
+    console.error(`FAIL: [packaging] unable to read Codex manifest/marketplace: ${error.message}`);
+    failed++;
+  }
+
+  // Codex discovers the plugin through the shipped `.codex-plugin/plugin.json`
+  // (plus the marketplace root and the hook bundle), so those paths must stay
+  // in `files` or a published package loses its Codex plugin surface.
+  const files = Array.isArray(pkg.files) ? pkg.files : [];
+  const codexSurface = ['.codex-plugin', 'hooks', 'plugin.json'];
+  if (codexSurface.every((entry) => files.indexOf(entry) !== -1)) {
+    console.log('OK Files: Codex plugin manifest, hook bundle, and marketplace root ship');
+  } else {
+    for (const entry of codexSurface) {
+      if (files.indexOf(entry) === -1) {
+        console.error(`FAIL: [packaging] package.json files missing Codex surface: ${entry}`);
+        failed++;
+      }
+    }
   }
 }
 

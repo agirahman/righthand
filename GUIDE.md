@@ -49,13 +49,13 @@ On Windows use `Copy-Item -Recurse`.
 
 ## Usage modes
 
-- Native `/righthand` slash commands and interactive persona switching are supported in **Command Code**, **Pi**, **Oh My Pi**, **OpenCode**, and via the **RightHand CLI** (`righthand switch <persona>`).
-- In any of those four harnesses, a persona can also be activated by skill request: *"Act as righthand-thumb"* or *"Use the righthand-palm skill"*. Legacy names such as backend or orchestrator still resolve to the persona that absorbed them.
+- Native `/righthand` slash commands and interactive persona switching are supported in **Command Code**, **Pi**, **Oh My Pi**, **OpenCode**, and via the **RightHand CLI** (`righthand switch <persona>`). **Codex CLI** has no slash-command or model-registry API: personas reach a Codex session through the bundled skills, the active-persona state file, or the same CLI/env-var switch.
+- In any of those five harnesses, a persona can also be activated by skill request: *"Act as righthand-thumb"* or *"Use the righthand-palm skill"*. Legacy names such as backend or orchestrator still resolve to the persona that absorbed them.
 - Writer personas should run in isolated lanes created by Herdr outside this repository, using `scripts/herdr-spawn.*`.
 
 ## Per-persona dispatch model and harness
 
-Dispatch harness and model are resolved per persona from `<main checkout>/.righthand/persona.json` (optional, local only). Use `righthand config [persona]` to inspect the resolved values. All four supported harnesses (`commandcode`, `pi`, `omp`, `opencode`) are dispatchable. A persona entry may also carry an optional `models` map keyed by dispatch harness, so a launch pinned to a different harness uses that harness's own model id instead of the commandcode-only one:
+Dispatch harness and model are resolved per persona from `<main checkout>/.righthand/persona.json` (optional, local only). Use `righthand config [persona]` to inspect the resolved values. All five supported harnesses are dispatch targets: `commandcode`, `pi`, `omp`, `opencode`, and `codex` (a codex launch runs `codex -m <model>`, or `codex exec <prompt>` when a prompt is configured; the persona is handed over through the cwd state file that the plugin hook reads, briefly written and restored by the launch because Codex strips custom env vars from hook processes). A persona entry may also carry an optional `models` map keyed by dispatch harness, so a launch pinned to a different harness uses that harness's own model id instead of the commandcode-only one:
 
 ```json
 {
@@ -69,7 +69,7 @@ Dispatch harness and model are resolved per persona from `<main checkout>/.right
 }
 ```
 
-`models` keys must be one of the four supported harnesses and values must be non-empty model ids. The resolved model is passed through untouched, so it must be an id the target harness accepts; discover available ids with `cmdc --list-models`.
+`models` keys must be one of the five supported harnesses and values must be non-empty model ids. The resolved model is passed through untouched, so it must be an id the target harness accepts; discover available ids with `cmdc --list-models` (or `codex`'s model list for codex launches).
 
 ### Launching a persona
 
@@ -81,17 +81,18 @@ Then run it for real in a lane:
 
     righthand launch thumb --cwd <lane>
 
-Pin a harness for a single launch without editing `persona.json`. All four supported harnesses are launch targets:
+Pin a harness for a single launch without editing `persona.json`. All five supported harnesses are launch targets:
 
     righthand launch pi thumb --cwd <lane>
     righthand launch omp thumb --cwd <lane>
     righthand launch opencode thumb --cwd <lane>
+    righthand launch codex thumb --cwd <lane>
 
-A Pi launch spawns `pi --approve` plus `--model <model>` only when the resolved model is non-empty, and injects the persona through `RIGHTHAND_PERSONA` in the child process environment. An OMP launch spawns `omp -e <absolute path to .omp/extensions/righthand.ts>` with the same env var and adds `--model=<id>` when an OMP model resolves. An OpenCode launch spawns the bare `opencode` TUI when nothing is forwarded, and `opencode run -m <model> --auto` when a model resolves, because OpenCode accepts a model only on its `run` subcommand. Pi reads that variable before the state file, so a dispatched process keeps the persona the dispatcher chose. When the launch is pinned to a harness other than the persona's configured one, the model comes from `models[<harness>]` if present, otherwise the flag is omitted and Pi uses its own default; a commandcode model id is never forwarded to Pi. `righthand launch pi thumb --print` prints the command line followed by an `env: RIGHTHAND_PERSONA=thumb` line.
+A Pi launch spawns `pi --approve` plus `--model <model>` only when the resolved model is non-empty, and injects the persona through `RIGHTHAND_PERSONA` in the child process environment. An OMP launch spawns `omp -e <absolute path to .omp/extensions/righthand.ts>` with the same env var and adds `--model=<id>` when an OMP model resolves. An OpenCode launch spawns the bare `opencode` TUI when nothing is forwarded, and `opencode run -m <model> --auto` when a model resolves, because OpenCode accepts a model only on its `run` subcommand. A Codex launch spawns the bare `codex` TUI when nothing is forwarded, `codex -m <model>` when a model resolves, and `codex exec <prompt> [-m <model>]` when a prompt is configured (the council engine's mode); it writes `.righthand/state/active-persona.json` for the session and restores the previous state when Codex exits, because Codex strips custom env vars from hook processes. Pi reads that variable before the state file, so a dispatched process keeps the persona the dispatcher chose. When the launch is pinned to a harness other than the persona's configured one, the model comes from `models[<harness>]` if present, otherwise the flag is omitted and Pi uses its own default; a commandcode model id is never forwarded to Pi. `righthand launch pi thumb --print` prints the command line followed by an `env: RIGHTHAND_PERSONA=thumb` line.
 
 ## Readonly enforcement
 
-Readonly personas (palm, index, pinky, middle) cannot modify the project. The Command Code mod blocks file writes and edits outside `.righthand/` and the session scratchpad, and blocks shell commands that mutate files outside those paths. Read-only commands are allowed: inspection (`git status`, `git log`, `git diff`, `git tag --list`, `git worktree list`, `git branch --list`, `git remote -v`, `git stash list`), evaluation that only prints (`node -p`, `node --print`), and test runners such as `npm test`. Shell commands are parsed into segments, so a write aimed at `.righthand/` or the scratchpad is allowed while the same verb aimed at the project is refused. Reports and reviews go under `.righthand/tickets/<ID>/reports/` or `.righthand/tickets/<ID>/reviews/`, each opening with the `report-and-board` envelope and the three shared sections. The guard stops accidents and ordinary violations; it is not a sandbox, and a deliberately evasive shell command can still write.
+Readonly personas (palm, index, pinky, middle) cannot modify the project. The Command Code mod and the shared readonly guard (run in-process by the Command Code mod and through each harness's hook or extension — Pi, Oh My Pi, OpenCode, and the Codex CLI `PreToolUse` hook) block file writes and edits, and shell commands that mutate files, outside `.righthand/` and the session scratchpad. Read-only commands are allowed: inspection (`git status`, `git log`, `git diff`, `git tag --list`, `git worktree list`, `git branch --list`, `git remote -v`, `git stash list`), evaluation that only prints (`node -p`, `node --print`), and test runners such as `npm test`. Shell commands are parsed into segments, so a write aimed at `.righthand/` or the scratchpad is allowed while the same verb aimed at the project is refused. Reports and reviews go under `.righthand/tickets/<ID>/reports/` or `.righthand/tickets/<ID>/reviews/`, each opening with the `report-and-board` envelope and the three shared sections. The guard stops accidents and ordinary violations; it is not a sandbox, and a deliberately evasive shell command can still write.
 
 ## Verification
 

@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/righthand-hooks.mjs\" session-start",
+            "statusMessage": "Loading RightHand persona"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/righthand-hooks.mjs\" pre-tool-use",
+            "statusMessage": "RightHand readonly guard"
+          }
+        ]
+      }
+    ]
+  }
+}
