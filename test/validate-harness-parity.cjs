@@ -254,6 +254,15 @@ check('codex launch switches to the exec subcommand when a prompt is forwarded',
   JSON.stringify(codexManifest.buildLaunch('middle', { model: 'm', prompt: ' fix the slice ' }).args) ===
   JSON.stringify(['exec', '-m', 'm', 'fix the slice']));
 
+const claudeManifest = registry.getManifest('claude');
+const claudeBare = claudeManifest.buildLaunch('middle', {});
+check('claude launch stays bare when no model or prompt is forwarded',
+  claudeBare.bin === 'claude' && claudeBare.args.length === 0 &&
+  claudeBare.env.RIGHTHAND_PERSONA === 'middle');
+check('claude launch forwards a model and a prompt as argv flags',
+  JSON.stringify(claudeManifest.buildLaunch('middle', { model: ' reflection/beam:free ', prompt: ' fix the slice ' }).args) ===
+  JSON.stringify(['--model', 'reflection/beam:free', '-p', 'fix the slice']));
+
 if (failed > 0) {
   console.error(`\nHarness parity validation FAILED with ${failed} errors.`);
   process.exit(1);

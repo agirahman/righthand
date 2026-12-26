@@ -160,6 +160,12 @@ check('pre-tool-use denies write_file under the readonly persona, allows read-on
   }
 });
 
+check('Antigravity does not auto-discover generated persona prompts as subagents', () => {
+  const plugin = JSON.parse(fs.readFileSync(path.join(root, '.antigravity-plugin', 'plugin.json'), 'utf8'));
+  assert.equal(plugin.agents, undefined, 'plugin manifest must not declare agents');
+  assert.equal(fs.existsSync(path.join(root, 'agents')), false, 'root agents/ would be discovered as subagent definitions');
+});
+
 check('pre-tool-use allows the same write under the writer persona', () => {
   const dir = personaProject('thumb');
   try {

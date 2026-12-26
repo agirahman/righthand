@@ -120,9 +120,10 @@ module.exports = {
   destBase: 'antigravity',
   packageSpec: PACKAGE_SPEC,
   dispatchable: true,
-  // Antigravity discovers the bundled skills/ and agents/ trees from the
-  // installed plugin root, so there is no separate copy target to keep in
-  // sync.
+  // Antigravity discovers the bundled skills/ tree from the installed plugin
+  // root and injects the active persona into the main session; there is no
+  // separate copy target to keep in sync, and no root agents/ tree to expose as
+  // subagent definitions.
   skillsBundled: true,
   // Antigravity hook processes are spawned by the host and may not inherit
   // RIGHTHAND_PERSONA, so `righthand launch antigravity <persona>` briefly

@@ -13,7 +13,8 @@ const SHIPPED_DIRS = [
   '.omp',
   '.codex-plugin',
   '.antigravity-plugin',
-  'agents',
+  '.claude-plugin',
+  'persona-prompts',
   'assets',
   'hooks',
   'bin',
@@ -167,6 +168,24 @@ if (pkg) {
     failed++;
   }
 
+  // Claude Code installs the plugin through its own marketplace entry pinned
+  // to a cache directory, so a stale `.claude-plugin` plugin manifest or
+  // marketplace copy misreports installed sessions.
+  try {
+    const claudeManifest = JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8'));
+    const claudeMarketplace = JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin', 'marketplace.json'), 'utf8'));
+    const claudeEntry = Array.isArray(claudeMarketplace.plugins) && claudeMarketplace.plugins.find((p) => p.name === 'righthand');
+    if (claudeManifest.name !== 'righthand' || claudeManifest.version !== pkg.version || !claudeEntry || claudeEntry.version !== pkg.version) {
+      console.error(`FAIL: [packaging] Claude manifest/marketplace version drift (package ${pkg.version}, plugin ${claudeManifest.name} v${claudeManifest.version}, marketplace ${claudeEntry && claudeEntry.version})`);
+      failed++;
+    } else {
+      console.log('OK Claude manifest and marketplace versions match package.json');
+    }
+  } catch (error) {
+    console.error(`FAIL: [packaging] unable to read Claude manifest/marketplace: ${error.message}`);
+    failed++;
+  }
+
   // Codex discovers the plugin through the shipped `.codex-plugin/plugin.json`
   // (plus the marketplace root and the hook bundle), so those paths must stay
   // in `files` or a published package loses its Codex plugin surface.
@@ -185,14 +204,40 @@ if (pkg) {
 
   // Antigravity installs the directory as a plugin: manifest, hooks.json, the
   // hook bundle (re-bundled by the installer into the plugin dir), and the
-  // discovered agents/skills assets must all ship.
-  const antigravitySurface = ['.antigravity-plugin', 'hooks.json', 'hooks', 'agents', 'skills', 'assets'];
+  // discovered skills/assets must all ship. Root agents/ is deliberately absent:
+  // both Antigravity and Claude Code auto-discover it as subagent definitions,
+  // while RightHand personas are injected into the main session.
+  const antigravitySurface = ['.antigravity-plugin', 'hooks.json', 'hooks', 'skills', 'assets'];
   if (antigravitySurface.every((entry) => files.indexOf(entry) !== -1)) {
-    console.log('OK Files: Antigravity manifest, hooks.json, hook bundle, agents, skills, and assets ship');
+    console.log('OK Files: Antigravity manifest, hooks.json, hook bundle, skills, and assets ship');
   } else {
     for (const entry of antigravitySurface) {
       if (files.indexOf(entry) === -1) {
         console.error(`FAIL: [packaging] package.json files missing Antigravity surface: ${entry}`);
+        failed++;
+      }
+    }
+  }
+  if (files.includes('agents') || fs.existsSync(path.join(root, 'agents'))) {
+    console.error('FAIL: [packaging] root agents/ is shipped/present and would be auto-discovered as subagents');
+    failed++;
+  }
+  if (files.indexOf('persona-prompts') === -1) {
+    console.error('FAIL: [packaging] package.json files missing generated persona-prompts');
+    failed++;
+  }
+
+  // Claude Code discovers the plugin through the shipped `.claude-plugin/`
+  // manifests (marketplace.json + plugin.json) and the hook bundle, so those
+  // paths must stay in `files` or a published package loses its Claude
+  // plugin surface.
+  const claudeSurface = ['.claude-plugin', 'hooks'];
+  if (claudeSurface.every((entry) => files.indexOf(entry) !== -1)) {
+    console.log('OK Files: Claude plugin manifests and hook bundle ship');
+  } else {
+    for (const entry of claudeSurface) {
+      if (files.indexOf(entry) === -1) {
+        console.error(`FAIL: [packaging] package.json files missing Claude surface: ${entry}`);
         failed++;
       }
     }

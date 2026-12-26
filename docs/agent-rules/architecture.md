@@ -17,7 +17,7 @@ RightHand has no runtime dependencies. It compiles TypeScript extensions, bundle
 | `scripts/` | Build helpers (`build-agents.js`, `bundle-harness.js`, `clean-dist.js`) and Herdr spawn scripts |
 | `test/` | Plain Node validators discovered by `test/run.cjs` |
 | `rules/righthand.md` | Runtime rule pointer shipped with the package |
-| `agents/*.md` | Generated agent prompt files (edit `profiles/` and `skills/` instead) |
+| `persona-prompts/*.md` | Generated persona prompt bundles for main-session injection (never under root `agents/`, which plugin hosts auto-discover as subagents; edit `profiles/` and `skills/` instead) |
 | `.commandcode-mod/`, `.pi-plugin/`, `.omp/`, `.opencode-plugin/` | Harness package entry shims and generated bundles |
 | `dist/` | Compiled TypeScript output (generated, not source) |
 
@@ -30,7 +30,7 @@ Edit source files only. Regenerate derived files with the repository scripts:
 | Generated output | Source | Regenerate |
 | --- | --- | --- |
 | `dist/` | TypeScript under `guard/`, `harness/`, `.commandcode-mod/mods/`, `.pi-plugin/extensions/`, `.omp/extensions/`, `types/` | `npm run build` (`node scripts/clean-dist.js && tsc`) |
-| `agents/*.md` and `.commandcode-mod/profiles/*.md` | `profiles/*.md` and `skills/<name>/SKILL.md` | `npm run build:agents` (`node scripts/build-agents.js`) |
+| `persona-prompts/*.md` and `.commandcode-mod/profiles/*.md` | `profiles/*.md` and `skills/<name>/SKILL.md` | `npm run build:agents` (`node scripts/build-agents.js`) |
 | Bundles with a `// GENERATED FILE - do not edit.` header, including `.omp/extensions/righthand.ts` and OpenCode bundles under `.opencode-plugin/plugins/` | `harness/omp/extension.ts`, `harness/opencode/extension.ts`, `harness/opencode/tui.tsx` | `node scripts/bundle-harness.js` |
 
 Check bundle drift with `node scripts/bundle-harness.js --check`; the validators also enforce it. `.pi-plugin/extensions/righthand.ts` and `.commandcode-mod/mods/righthand.ts` are thin tracked entry shims that re-export the canonical source under `harness/`.

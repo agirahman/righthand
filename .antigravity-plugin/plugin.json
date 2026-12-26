@@ -1,7 +1,7 @@
 {
   "$schema": "https://antigravity.google/plugin.schema.json",
   "name": "righthand",
-  "description": "RightHand: specialist agent personas and multi-agent orchestration. Antigravity plugin: agents and skills ship in the package, hooks inject the active persona at session start and enforce the readonly guard on tool calls.",
+  "description": "RightHand: specialist agent personas and multi-agent orchestration. Antigravity plugin: skills ship in the package, and hooks inject the active persona into the main session at session start and enforce the readonly guard on tool calls.",
   "version": "1.5.0",
   "displayName": "RightHand",
   "logo": "assets/righthand-banner.png",

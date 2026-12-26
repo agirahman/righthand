@@ -25,7 +25,7 @@ function addDiskFiles(dir, pattern) {
     disk.add(path.join(dir, f).replace(/\\/g, '/'));
   }
 }
-addDiskFiles('agents', /\.md$/);
+addDiskFiles('persona-prompts', /\.md$/);
 addDiskFiles('.commandcode-mod/profiles', /\.md$/);
 
 // Differing paths
@@ -54,20 +54,28 @@ for (const p of planned) {
   }
 }
 
-// agents/*.md: exactly one line matching ^# before ## Capabilities heading
-const agentsDir = path.join(root, 'agents');
-if (fs.existsSync(agentsDir)) {
-  for (const f of fs.readdirSync(agentsDir).filter((x) => x.endsWith('.md'))) {
-    const content = fs.readFileSync(path.join(agentsDir, f), 'utf8');
+// persona-prompts/*.md: exactly one line matching ^# before ## Capabilities heading
+const promptsDir = path.join(root, 'persona-prompts');
+if (fs.existsSync(promptsDir)) {
+  for (const f of fs.readdirSync(promptsDir).filter((x) => x.endsWith('.md'))) {
+    const content = fs.readFileSync(path.join(promptsDir, f), 'utf8');
     const lines = content.split(/\r?\n/);
     const capIdx = lines.findIndex((l) => /^## Capabilities/.test(l.trim()));
     const region = capIdx >= 0 ? lines.slice(0, capIdx) : lines;
     const hashCount = region.filter((l) => /^# /.test(l)).length;
     if (hashCount !== 1) {
-      console.error(`FAIL: [agent] ${f} has ${hashCount} lines matching '^# ' before '## Capabilities' (expected 1)`);
+      console.error(`FAIL: [persona-prompt] ${f} has ${hashCount} lines matching '^# ' before '## Capabilities' (expected 1)`);
       failed++;
     }
   }
+}
+
+// Claude Code and Antigravity auto-discover a root agents/ tree as subagent
+// definitions. RightHand personas belong to the main session, so generated
+// prompt bundles must never live there.
+if (fs.existsSync(path.join(root, 'agents'))) {
+  console.error("FAIL: [discovery] root agents/ must not exist; plugin hosts auto-discover it as subagent definitions");
+  failed++;
 }
 
 // .commandcode-mod/profiles/*.md byte-identical to profiles/*.md
