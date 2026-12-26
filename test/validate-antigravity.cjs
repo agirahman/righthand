@@ -94,10 +94,10 @@ check('updatePlan refreshes the live install, or skips with a setup hint when ab
 });
 
 check('buildLaunch emits the one-shot agy argv with the persona env var', () => {
-  assert.deepEqual(launch.buildLaunchArgs('thumb', {}), ['--agent', 'thumb']);
+  assert.deepEqual(launch.buildLaunchArgs('thumb', {}), []);
   assert.deepEqual(launch.buildLaunch('thumb', { model: 'model-x', prompt: 'go' }), {
     bin: 'agy',
-    args: ['--agent', 'thumb', '--model', 'model-x', '-p', 'go'],
+    args: ['--model', 'model-x', '-p', 'go'],
     env: { RIGHTHAND_PERSONA: 'thumb' },
   });
 });
