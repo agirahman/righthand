@@ -1,3 +1,6 @@
+---
+trigger: always_on
+---
 # RightHand — Cross-harness capability loader
 
 RightHand capabilities are available under `skills/<capability>/SKILL.md`.

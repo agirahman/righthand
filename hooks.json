@@ -1,0 +1,27 @@
+{
+  "righthand-persona-session": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node hooks/antigravity-hooks.mjs session-start",
+        "timeout": 30
+      }
+    ]
+  },
+  "righthand-readonly-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node hooks/antigravity-hooks.mjs pre-tool-use",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
