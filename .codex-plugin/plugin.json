@@ -24,7 +24,7 @@
   "interface": {
     "displayName": "RightHand",
     "shortDescription": "Inject RightHand personas into Codex sessions; enforce the readonly guard on tool calls",
-    "longDescription": "RightHand ships specialist personas (guard, middle, pinky, thumb, palm) with a shared state engine. The plugin hooks inject the active persona prompt at session start and refuse readonly-guarded tool calls that would mutate files outside .righthand/ and the scratchpad. Skills are discovered from the package's skills/ tree.",
+    "longDescription": "RightHand ships specialist personas (index, middle, palm, pinky, ring, thumb) with a shared state engine. The plugin hooks inject the active persona prompt at session start and refuse readonly-guarded tool calls that would mutate files outside .righthand/ and the scratchpad. Skills are discovered from the package's skills/ tree.",
     "developerName": "agi",
     "category": "Developer Tools",
     "capabilities": [
@@ -33,7 +33,7 @@
       "Write"
     ],
     "defaultPrompt": [
-      "Work on this in the guard persona."
+      "Work on this in the middle persona."
     ],
     "websiteURL": "https://github.com/agirahman/righthand"
   }
