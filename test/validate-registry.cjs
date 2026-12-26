@@ -54,7 +54,7 @@ check('every harness dir with extension.ts or bundle.config.cjs has a manifest',
   }
 });
 
-check('registry HARNESSES deep-equals expected six-entry shape', () => {
+check('registry HARNESSES deep-equals expected seven-entry shape', () => {
   const IS_WIN = process.platform === 'win32';
   const CMDC_BIN = IS_WIN ? 'cmdc' : 'cmd';
   const expected = {
@@ -118,12 +118,22 @@ check('registry HARNESSES deep-equals expected six-entry shape', () => {
       destBase: 'antigravity',
       packageSpec: '@agirahman/righthand',
     },
+    claude: {
+      type: 'plugin',
+      bin: 'claude',
+      args: ['plugin', 'install', 'righthand@righthand'],
+      aliases: ['cc', 'claude-code'],
+      label: 'Claude Code',
+      pathCheck: ['claude'],
+      destBase: 'claude',
+      packageSpec: '@agirahman/righthand',
+    },
   };
   if (!deepEqual(registry.HARNESSES, expected)) {
     throw new Error('HARNESSES mismatch:\nexpected=' + JSON.stringify(expected) + '\nactual=' + JSON.stringify(registry.HARNESSES));
   }
   const keys = Object.keys(registry.HARNESSES);
-  if (keys.join(',') !== 'cmdc,pi,omp,opencode,codex,antigravity') {
+  if (keys.join(',') !== 'cmdc,pi,omp,opencode,codex,antigravity,claude') {
     throw new Error('HARNESSES order mismatch: ' + keys.join(','));
   }
 });
@@ -142,6 +152,10 @@ check('resolveHarness alias and case behaviour', () => {
     ['agy', 'antigravity'],
     ['antigravity-cli', 'antigravity'],
     ['AGY', 'antigravity'],
+    ['claude', 'claude'],
+    ['cc', 'claude'],
+    ['claude-code', 'claude'],
+    ['CC', 'claude'],
     ['CODEX', 'codex'],
     ['CMDC', 'cmdc'],
     ['CommandCode', 'cmdc'],
@@ -157,8 +171,8 @@ check('resolveHarness alias and case behaviour', () => {
   }
 });
 
-check('SUPPORTED_DISPATCH_HARNESSES equals all six supported harnesses', () => {
-  const expected = ['commandcode', 'pi', 'omp', 'opencode', 'codex', 'antigravity'];
+check('SUPPORTED_DISPATCH_HARNESSES equals all seven supported harnesses', () => {
+  const expected = ['commandcode', 'pi', 'omp', 'opencode', 'codex', 'antigravity', 'claude'];
   if (!deepEqual(pc.SUPPORTED_DISPATCH_HARNESSES, expected)) {
     throw new Error('SUPPORTED_DISPATCH_HARNESSES=' + JSON.stringify(pc.SUPPORTED_DISPATCH_HARNESSES));
   }
@@ -183,7 +197,7 @@ check('each manifest hook that exists is a function', () => {
   if (!cmdc || cmdc.dispatchable !== true) throw new Error('cmdc dispatchable flag missing');
   const pi = registry.getManifest('pi');
   if (!pi || typeof pi.detectInstall !== 'function') throw new Error('pi detectInstall missing');
-  for (const key of ['cmdc', 'pi', 'opencode', 'codex', 'antigravity']) {
+  for (const key of ['cmdc', 'pi', 'opencode', 'codex', 'antigravity', 'claude']) {
     const m = registry.getManifest(key);
     if (!m || typeof m.updatePlan !== 'function') throw new Error(`${key} updatePlan missing`);
   }

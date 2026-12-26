@@ -140,8 +140,8 @@ check('a 5th dispatchable harness (folder add) is discovered and driven with no 
   } finally { rmTmp(tmp); }
 });
 
-check('all six supported harnesses are dispatchable', () => {
-  assert(JSON.stringify(registry.dispatchable()) === JSON.stringify(['commandcode', 'pi', 'omp', 'opencode', 'codex', 'antigravity']),
+check('all seven supported harnesses are dispatchable', () => {
+  assert(JSON.stringify(registry.dispatchable()) === JSON.stringify(['commandcode', 'pi', 'omp', 'opencode', 'codex', 'antigravity', 'claude']),
     'dispatchable=' + registry.dispatchable());
 });
 
